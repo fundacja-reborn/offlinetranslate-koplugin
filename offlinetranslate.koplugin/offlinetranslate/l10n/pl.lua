@@ -31,6 +31,7 @@ return {
     ["Translate (offline)"] = "Przetłumacz (offline)",
     ["Translating…"] = "Tłumaczenie…",
     ["Translation (%1 → %2)"] = "Tłumaczenie (%1 → %2)",
+    ["Original:"] = "Oryginał:",
     ["The selection is too long: %1 characters, the limit is %2."] =
         "Zaznaczenie jest za długie: %1 znaków, limit to %2.",
 
