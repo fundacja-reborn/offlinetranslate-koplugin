@@ -28,8 +28,26 @@ jobs:
       - name: Install luacheck
         run: luarocks install luacheck
 
-      - name: Lint plugin sources
-        run: luacheck offlinetranslate.koplugin
+      # Tests are sources too: they are the only thing standing between a
+      # refactor and a plugin nobody can run until a reader taps it.
+      - name: Lint plugin and test sources
+        run: luacheck offlinetranslate.koplugin test
+
+  test:
+    name: tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      # The same interpreter the plugin runs on inside KOReader. The tests
+      # themselves stay plain enough for any Lua (tools/test.sh takes whatever
+      # is installed), but what CI votes on is the real runtime.
+      - uses: leafo/gh-actions-lua@v13
+        with:
+          luaVersion: "luajit-2.1"
+
+      - name: Run the test suite
+        run: tools/test.sh
 
   shellcheck:
     name: shellcheck
