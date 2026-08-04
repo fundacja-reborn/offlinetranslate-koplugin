@@ -16,6 +16,7 @@ local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local util = require("util")
 local T = require("ffi/util").template
+local BubbleWidget = require("offlinetranslate/bubblewidget")
 local Config = require("offlinetranslate/config")
 local Errors = require("offlinetranslate/errors")
 local Translator = require("offlinetranslate/translator")
@@ -100,6 +101,10 @@ end
 
 --- Translates a selection and shows the result.
 --
+-- The result goes into a bubble over the selection, so the sentence it came
+-- from stays readable. Only a translation with no room around the selection
+-- falls back to the modal, where covering the page is the point.
+--
 -- The request runs in a subprocess through Trapper, so a server that is not
 -- answering cannot freeze the reader and a tap abandons the wait. Both
 -- `ui/trapper` and `ui/widget/textviewer` are required here rather than at the
@@ -148,21 +153,68 @@ function OfflineTranslate:translateSelection(text, highlight)
             return
         end
 
+        local close_callback = function()
+            -- Only if no new selection has started in the meantime, the same
+            -- guard the built-in translation uses.
+            if not highlight.highlight_dialog then
+                highlight:clear()
+            end
+        end
+
+        local boxes = self:selectionBoxes(highlight)
+        local bubble = boxes and BubbleWidget:newIfItFits{
+            text = translated,
+            boxes = boxes,
+            close_callback = close_callback,
+        }
+        if bubble then
+            UIManager:show(bubble)
+            return
+        end
+
+        -- The modal hides the page, so it carries the original too - otherwise
+        -- the reader loses the sentence they asked about.
         local TextViewer = require("ui/widget/textviewer")
         UIManager:show(TextViewer:new{
             title = T(_("Translation (%1 → %2)"), source_lang, target_lang),
-            text = translated,
+            text = translated .. "\n\n" .. _("Original:") .. "\n" .. text,
             text_type = "lookup",
             add_default_buttons = true,
-            close_callback = function()
-                -- Only if no new selection has started in the meantime, the
-                -- same guard the built-in translation uses.
-                if not highlight.highlight_dialog then
-                    highlight:clear()
-                end
-            end,
+            close_callback = close_callback,
         })
     end)
+end
+
+--- Rectangles of the current selection, in screen coordinates.
+--
+-- What crengine reports is already on-screen coordinates, while a paged
+-- document reports them within its page - turning those into screen
+-- coordinates is what `ReaderView:pageToScreenTransform` is for, and the core
+-- anchoring code (`ReaderHighlight:_getDialogAnchor`) does exactly this. A page
+-- that is not on screen yields nothing, and the caller then has nothing to
+-- anchor a bubble to.
+--
+-- @tparam table highlight the ReaderHighlight instance the selection came from
+-- @treturn table|nil list of rectangles, nil when the selection cannot be located
+function OfflineTranslate:selectionBoxes(highlight)
+    local selected = highlight.selected_text
+    local sboxes = selected and selected.sboxes
+    if not sboxes or #sboxes == 0 or not self.view then
+        return nil
+    end
+    local page = selected.pos0 and selected.pos0.page
+    if self.ui.paging and not page then
+        return nil
+    end
+    local boxes = {}
+    for i = 1, #sboxes do
+        local box = self.view:pageToScreenTransform(page, sboxes[i])
+        if not box then
+            return nil
+        end
+        boxes[i] = box
+    end
+    return boxes
 end
 
 function OfflineTranslate:addToMainMenu(menu_items)
