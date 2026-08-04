@@ -17,6 +17,8 @@ local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local util = require("util")
 local T = require("ffi/util").template
 local Config = require("offlinetranslate/config")
+local Errors = require("offlinetranslate/errors")
+local Translator = require("offlinetranslate/translator")
 local _ = require("offlinetranslate/i18n")
 
 local OfflineTranslate = WidgetContainer:extend{
@@ -50,7 +52,7 @@ function OfflineTranslate:addToMainMenu(menu_items)
         sub_item_table = {
             {
                 text_func = function()
-                    return T(_("Provider: %1"), providerName(Config.get("provider")))
+                    return T(_("Provider: %1"), providerName(Config.getProvider()))
                 end,
                 sub_item_table = self:genProviderItems(),
             },
@@ -68,6 +70,13 @@ function OfflineTranslate:addToMainMenu(menu_items)
                     }
                 end,
             },
+            {
+                text = _("Test connection"),
+                keep_menu_open = true,
+                callback = function()
+                    self:testConnection()
+                end,
+            },
         },
     }
 end
@@ -81,7 +90,7 @@ function OfflineTranslate:genProviderItems()
             text = providerName(provider),
             radio = true,
             checked_func = function()
-                return Config.get("provider") == provider
+                return Config.getProvider() == provider
             end,
             callback = function()
                 Config.set("provider", provider)
@@ -103,7 +112,7 @@ function OfflineTranslate:setEndpoint(input)
         return
     end
 
-    local provider = Config.get("provider")
+    local provider = Config.getProvider()
     if Config.isLoopback(url) then
         Config.setEndpoint(provider, url)
         return
@@ -120,6 +129,69 @@ function OfflineTranslate:setEndpoint(input)
             Config.setEndpoint(provider, url)
         end,
     })
+end
+
+--- Asks the configured server what it is, and says so in one dialog.
+--
+-- The request runs in a subprocess through Trapper: a server that is not there
+-- must not freeze the reader until the timeout, and a tap has to be able to
+-- give up on it. `ui/trapper` is required here rather than at the top of the
+-- file because it belongs to KOReader - its search path stays valid, unlike the
+-- plugin's own, which PluginLoader restores right after loading - and this way
+-- a reader that never opens the menu never loads it.
+function OfflineTranslate:testConnection()
+    local Trapper = require("ui/trapper")
+    Trapper:wrap(function()
+        local completed, info, err = Trapper:dismissableRunInSubprocess(function()
+            return Translator.testConnection()
+        end, _("Testing connection…"))
+        if not completed then
+            return -- dismissed: the user knows what they gave up on
+        end
+        -- The check ran in a forked child, so the parent is told separately
+        -- what it found out about the server.
+        Translator.noteResult(info)
+        local reachable = info ~= nil and not info.protocol_mismatch
+        UIManager:show(InfoMessage:new{
+            text = self:connectionReport(info, err),
+            icon = reachable and "notice-info" or "notice-warning",
+        })
+    end)
+end
+
+--- Text of the connection report, for a server that answered and one that did not.
+-- @tparam table|nil info result of `Translator.testConnection`
+-- @string|nil err normalized error code
+-- @treturn string
+function OfflineTranslate:connectionReport(info, err)
+    if not info then
+        return Errors.message(err, {
+            endpoint = Config.getEndpoint(),
+            source_lang = Config.get("source_lang"),
+            target_lang = Config.get("target_lang"),
+        })
+    end
+    if info.protocol_mismatch then
+        return Errors.message("bad_response", info)
+    end
+
+    local lines = {
+        T(_("Connected to %1 at %2."), providerName(info.provider), BD.ltr(info.endpoint)),
+    }
+    if info.engine then
+        -- Engine and version are one line of diagnostics, not a sentence: the
+        -- server is free to report either without the other.
+        local engine = info.version and (info.engine .. " " .. info.version) or info.engine
+        table.insert(lines, T(_("Engine: %1"), engine))
+    end
+    if info.pair_supported == true then
+        table.insert(lines, T(_("Model for translating from %1 to %2 is installed."),
+            info.source_lang, info.target_lang))
+    elseif info.pair_supported == false then
+        table.insert(lines, T(_("No model installed for translating from %1 to %2."),
+            info.source_lang, info.target_lang))
+    end
+    return table.concat(lines, "\n")
 end
 
 return OfflineTranslate

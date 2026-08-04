@@ -11,6 +11,7 @@ table and every read here falls back to a default.
 
 local DataStorage = require("datastorage")
 local LuaSettings = require("luasettings")
+local logger = require("logger")
 
 local SETTINGS_FILE = DataStorage:getSettingsDir() .. "/offlinetranslate.lua"
 
@@ -78,11 +79,27 @@ function Config.set(key, value)
     store():saveSetting(key, value):flush()
 end
 
+--- Selected provider, guarded against a settings file naming one this version
+-- does not have - hand-edited, or written by a newer plugin and then rolled
+-- back. A setting nobody can act on must not be the thing that stops a
+-- translation.
+-- @treturn string provider id, always one of `Config.getProviders()`
+function Config.getProvider()
+    local provider = Config.get("provider")
+    for _, known in ipairs(PROVIDERS) do
+        if known == provider then
+            return provider
+        end
+    end
+    logger.warn("offlinetranslate: unknown provider", provider, "- using", DEFAULTS.provider)
+    return DEFAULTS.provider
+end
+
 --- Endpoint URL of a provider.
 -- @string[opt] provider provider id; defaults to the selected one
 -- @treturn string URL
 function Config.getEndpoint(provider)
-    provider = provider or Config.get("provider")
+    provider = provider or Config.getProvider()
     local endpoints = store():readSetting("endpoints")
     local url = endpoints and endpoints[provider]
     return url or DEFAULT_ENDPOINTS[provider]

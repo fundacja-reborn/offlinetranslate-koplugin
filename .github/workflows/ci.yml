@@ -13,13 +13,17 @@ jobs:
     name: luacheck
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: leafo/gh-actions-lua@v10
+      # The plugin runs on LuaJIT inside KOReader, so that is what it is linted
+      # against. v10 of this action installed LuaJIT by downloading
+      # luajit.org/download/LuaJIT-2.1.tar.gz, a file that does not exist -
+      # since v11 it clones the branch from git instead.
+      - uses: leafo/gh-actions-lua@v13
         with:
           luaVersion: "luajit-2.1"
 
-      - uses: leafo/gh-actions-luarocks@v4
+      - uses: leafo/gh-actions-luarocks@v6
 
       - name: Install luacheck
         run: luarocks install luacheck
@@ -31,7 +35,7 @@ jobs:
     name: shellcheck
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Lint helper scripts
         run: shellcheck tools/*.sh
@@ -40,7 +44,7 @@ jobs:
     name: i18n catalogs
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Check catalogs against strings used in the code
         run: tools/check-i18n.sh
