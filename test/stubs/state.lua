@@ -16,6 +16,10 @@ return {
     requests = {},
     --- Every message the plugin passed to `logger.warn`.
     warnings = {},
+    --- The "disk" behind LuaSettings: path -> last flushed contents.
+    files = {},
+    --- How many times anything was flushed, so write-behind can be checked.
+    flushes = 0,
     --- What the plugin builds its settings path out of. Nothing is written
     -- there: the LuaSettings stub keeps settings in memory.
     settings_dir = os.getenv("TMPDIR") or "/tmp",

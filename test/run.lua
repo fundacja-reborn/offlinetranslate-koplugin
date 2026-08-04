@@ -654,5 +654,157 @@ detectWith("companion", "http://127.0.0.1:8787", {})
 check("probe block timeout", state.requests[1].block_timeout, 1)
 check("probe total timeout", state.requests[1].total_timeout, 3)
 
+-- Translations kept between sessions ------------------------------------------
+
+local Cache = require("offlinetranslate/cache")
+
+Config.set("provider", "libretranslate")
+Config.setEndpoint("libretranslate", "http://127.0.0.1:5000")
+Cache.clear()
+
+-- What counts as the same request. Two selections that differ only in how the
+-- line broke are one translation.
+check("same text, same key",
+    Cache.key("p", "e", "en", "pl", " to  wander\nworking "),
+    Cache.key("p", "e", "en", "pl", "to wander working"))
+check("different target, different key",
+    Cache.key("p", "e", "en", "pl", "x") ~= Cache.key("p", "e", "en", "de", "x"), true)
+check("different endpoint, different key",
+    Cache.key("p", "e1", "en", "pl", "x") ~= Cache.key("p", "e2", "en", "pl", "x"), true)
+
+check("nothing remembered yet", Translator.cached("to wander", "en", "pl"), nil)
+Translator.remember("to wander", "en", "pl", "wędrować")
+check("remembered", Translator.cached("to wander", "en", "pl"), "wędrować")
+check("remembered through whitespace", Translator.cached(" to   wander ", "en", "pl"), "wędrować")
+check("other language pair is a different question",
+    Translator.cached("to wander", "en", "de"), nil)
+check("one entry", Cache.count(), 1)
+
+-- Switching provider or address must not serve what another server said.
+Config.set("provider", "companion")
+check("another provider does not see it", Translator.cached("to wander", "en", "pl"), nil)
+Config.set("provider", "libretranslate")
+Config.setEndpoint("libretranslate", "http://127.0.0.1:5001")
+check("another address does not see it", Translator.cached("to wander", "en", "pl"), nil)
+Config.setEndpoint("libretranslate", "http://127.0.0.1:5000")
+
+-- The setting is a real off switch, in both directions.
+Config.set("cache_enabled", false)
+check("disabled, nothing is served", Translator.cached("to wander", "en", "pl"), nil)
+Translator.remember("mist", "en", "pl", "mgła")
+Config.set("cache_enabled", true)
+check("disabled, nothing was kept", Translator.cached("mist", "en", "pl"), nil)
+check("disabled, count unchanged", Cache.count(), 1)
+
+-- Nothing reaches the disk until it is flushed: on a reader that means once per
+-- suspend, not once per phrase.
+local cache_file
+for path in pairs(state.files) do
+    if path:find("offlinetranslate_cache", 1, true) then cache_file = path end
+end
+check("the cache has a file of its own", cache_file ~= nil, true)
+state.flushes = 0
+Translator.remember("mist", "en", "pl", "mgła")
+check("remembering does not write", state.flushes, 0)
+Cache.flush()
+check("flushing writes once", state.flushes, 1)
+Cache.flush()
+check("flushing again writes nothing", state.flushes, 1)
+check("what was written is what is held",
+    state.files[cache_file].entries ~= nil, true)
+
+-- A server that came back with a different engine invalidates what the old one
+-- produced - and only that server's.
+Config.set("provider", "companion")
+Config.setEndpoint("companion", "http://127.0.0.1:8787")
+Translator.remember("mist", "en", "pl", "mgła (bergamot)")
+Translator.noteResult({
+    provider = "companion", endpoint = "http://127.0.0.1:8787",
+    engine = "bergamot", version = "0.1.0", protocol = 1,
+})
+check("first engine report keeps entries", Translator.cached("mist", "en", "pl"), "mgła (bergamot)")
+Translator.noteResult({
+    provider = "companion", endpoint = "http://127.0.0.1:8787",
+    engine = "bergamot", version = "0.1.0", protocol = 1,
+})
+check("same engine again keeps entries", Translator.cached("mist", "en", "pl"), "mgła (bergamot)")
+Translator.noteResult({
+    provider = "companion", endpoint = "http://127.0.0.1:8787",
+    engine = "bergamot", version = "0.2.0", protocol = 1,
+})
+check("a new engine drops what the old one said", Translator.cached("mist", "en", "pl"), nil)
+Config.set("provider", "libretranslate")
+check("and leaves the other provider alone", Translator.cached("to wander", "en", "pl"), "wędrować")
+
+-- LibreTranslate names no engine; treating that as "changed" would empty the
+-- cache on every run.
+Translator.noteResult({
+    provider = "libretranslate", endpoint = "http://127.0.0.1:5000",
+})
+check("a provider with no engine drops nothing",
+    Translator.cached("to wander", "en", "pl"), "wędrować")
+
+-- Least recently used, not oldest: reading an entry has to save it.
+Cache.clear()
+for i = 1, 5000 do
+    Translator.remember("phrase " .. i, "en", "pl", "tłumaczenie " .. i)
+end
+check("filled to the limit", Cache.count(), 5000)
+check("the first entry is still there", Translator.cached("phrase 1", "en", "pl"), "tłumaczenie 1")
+Translator.remember("one too many", "en", "pl", "za dużo")
+check("still at the limit", Cache.count(), 5000)
+check("the entry just read survived", Translator.cached("phrase 1", "en", "pl"), "tłumaczenie 1")
+check("the least recently used one went", Translator.cached("phrase 2", "en", "pl"), nil)
+check("the new one is in", Translator.cached("one too many", "en", "pl"), "za dużo")
+
+-- The other limit: a reader who translates long sentences must not end up with
+-- a file that takes a second to rewrite at every suspend.
+Cache.clear()
+local long = string.rep("x", 1000)
+for i = 1, 2500 do
+    Translator.remember(long .. i, "en", "pl", long)
+end
+check("held well under the entry limit by weight", Cache.count() < 2500, true)
+check("but still holding a useful number", Cache.count() > 500, true)
+check("the last phrase is the one kept", Translator.cached(long .. "2500", "en", "pl"), long)
+
+Cache.clear()
+check("clearing empties it", Cache.count(), 0)
+local written = 0
+for _ in pairs(state.files[cache_file].entries) do
+    written = written + 1
+end
+check("clearing writes through, without waiting for a flush", written, 0)
+
+-- Reopening: what a flush wrote is what the next session starts with. This
+-- loads a second copy of the module, so it goes last - Translator still holds
+-- the first one.
+Translator.remember("to wander", "en", "pl", "wędrować")
+Cache.flush()
+package.loaded["offlinetranslate/cache"] = nil
+local ReloadedCache = require("offlinetranslate/cache")
+check("a new session finds what the last one wrote", ReloadedCache.count(), 1)
+check("and can read it back",
+    ReloadedCache.get(ReloadedCache.key("libretranslate", "http://127.0.0.1:5000",
+        "en", "pl", "to wander")),
+    "wędrować")
+
+-- A file that survived being mangled must cost the reader a cache, not a
+-- translation. Everything readable in it is kept.
+local good_key = ReloadedCache.key("p", "e", "en", "pl", "good")
+state.files[cache_file] = {
+    clock = 5,
+    engines = {},
+    entries = {
+        [good_key] = { text = "dobre", used = 1 },
+        ["half written"] = { used = 2 },
+        ["not even a table"] = "nonsense",
+    },
+}
+package.loaded["offlinetranslate/cache"] = nil
+local RecoveredCache = require("offlinetranslate/cache")
+check("a mangled file loads without an error", RecoveredCache.count(), 1)
+check("and keeps what was readable", RecoveredCache.get(good_key), "dobre")
+
 print(string.format("%d checks, %d failures", checks, failures))
 os.exit(failures == 0 and 0 or 1)

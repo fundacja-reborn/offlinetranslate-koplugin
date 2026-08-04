@@ -13,6 +13,7 @@ should keep comes back as the last return value and is applied with
 
 local logger = require("logger")
 local util = require("util")
+local Cache = require("offlinetranslate/cache")
 local Config = require("offlinetranslate/config")
 local Registry = require("offlinetranslate/providers/registry")
 
@@ -82,6 +83,11 @@ local function handshake(provider)
     local detail = {
         provider = provider.id,
         endpoint = provider.endpoint,
+        -- Carried back for the cache: a server that swapped its model reports a
+        -- different engine, and what the old one produced has to stop being
+        -- served (`Cache.noteEngine`).
+        engine = info.engine,
+        version = info.version,
         protocol = info.protocol,
         protocol_mismatch = Translator.protocolMismatch(info.protocol),
     }
@@ -216,17 +222,52 @@ end
 -- A call that ran inside `Trapper:dismissableRunInSubprocess` ran in a forked
 -- child whose memory is gone by the time its result arrives here. Feeding the
 -- returned detail back is what keeps the protocol handshake down to once per
--- session instead of once per translation.
+-- session instead of once per translation, and what lets the cache notice a
+-- server that came back with a different engine.
 --
 -- @tparam table|nil detail last return value of `translate` or `testConnection`
 function Translator.noteResult(detail)
     if type(detail) ~= "table" or detail.protocol_mismatch then
         return
     end
-    if type(detail.protocol) ~= "number" or not detail.provider or not detail.endpoint then
+    if not detail.provider or not detail.endpoint then
         return
     end
-    protocol_checked[protocolKey(detail.provider, detail.endpoint)] = true
+    Cache.noteEngine(detail.provider, detail.endpoint, detail.engine, detail.version)
+    if type(detail.protocol) == "number" then
+        protocol_checked[protocolKey(detail.provider, detail.endpoint)] = true
+    end
+end
+
+--- Cache key for what the settings currently point at.
+local function cacheKey(text, source_lang, target_lang)
+    return Cache.key(Config.getProvider(), Config.getEndpoint(), source_lang, target_lang, text)
+end
+
+--- A translation already paid for, or nil.
+--
+-- Answered in the parent process, before anything is forked: a hit has to be
+-- instant, and a fork - with its "Translating…" widget appearing and vanishing
+-- on an e-ink screen - is not instant.
+--
+-- @treturn string|nil
+function Translator.cached(text, source_lang, target_lang)
+    if not Config.get("cache_enabled") then
+        return nil
+    end
+    return Cache.get(cacheKey(text, source_lang, target_lang))
+end
+
+--- Keeps a finished translation.
+--
+-- Called by the parent with what the subprocess returned. A write from inside
+-- the task would die with the fork (§6 of the architecture notes), which is the
+-- same reason `noteResult` exists.
+function Translator.remember(text, source_lang, target_lang, translated)
+    if not Config.get("cache_enabled") or type(translated) ~= "string" then
+        return
+    end
+    Cache.put(cacheKey(text, source_lang, target_lang), translated)
 end
 
 return Translator
