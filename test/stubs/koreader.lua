@@ -73,16 +73,36 @@ register("datastorage", {
     getSettingsDir = function() return state.settings_dir end,
 })
 
+-- LuaSettings, with the one behaviour the cache is built around: what has been
+-- saved is only on disk once it has been flushed. Copying in and out is what
+-- makes that true here - sharing the table would let an unflushed change look
+-- persisted, and the write-behind test would pass while proving nothing.
+local function copy(value)
+    if type(value) ~= "table" then
+        return value
+    end
+    local out = {}
+    for key, item in pairs(value) do
+        out[key] = copy(item)
+    end
+    return out
+end
+
 local LuaSettings = {}
 function LuaSettings:open(path)
-    return setmetatable({ path = path, data = {} }, { __index = LuaSettings })
+    return setmetatable({ path = path, data = copy(state.files[path]) or {} },
+        { __index = LuaSettings })
 end
 function LuaSettings:readSetting(key) return self.data[key] end
 function LuaSettings:saveSetting(key, value)
     self.data[key] = value
     return self
 end
-function LuaSettings:flush() return self end
+function LuaSettings:flush()
+    state.files[self.path] = copy(self.data)
+    state.flushes = state.flushes + 1
+    return self
+end
 register("luasettings", LuaSettings)
 
 register("socket", {

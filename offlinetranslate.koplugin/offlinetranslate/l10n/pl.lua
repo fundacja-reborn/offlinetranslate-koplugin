@@ -41,6 +41,8 @@ return {
 
     -- Connection test and looking for a server after a failure
     ["Test connection"] = "Testuj połączenie",
+    ["Remember translations"] = "Zapamiętuj tłumaczenia",
+    ["Clear remembered translations (%1)"] = "Wyczyść zapamiętane tłumaczenia (%1)",
     ["Testing connection…"] = "Testowanie połączenia…",
     ["Looking for a translation server…"] = "Szukanie serwera tłumaczeń…",
     ["Found %1 at %2. Use it instead?"] = "Znaleziono %1 pod adresem %2. Użyć go zamiast tego?",

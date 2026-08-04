@@ -18,6 +18,7 @@ local logger = require("logger")
 local util = require("util")
 local T = require("ffi/util").template
 local BubbleWidget = require("offlinetranslate/bubblewidget")
+local Cache = require("offlinetranslate/cache")
 local Config = require("offlinetranslate/config")
 local Errors = require("offlinetranslate/errors")
 local Translator = require("offlinetranslate/translator")
@@ -165,6 +166,15 @@ end
 
 function OfflineTranslate:onCloseDocument()
     self:removeAutoTranslate()
+    Cache.flush()
+end
+
+--- Where the cache reaches the disk. KOReader broadcasts this before suspending
+-- and when a widget closes, which on a reader happens many times a day - so
+-- keeping entries in memory until then costs almost nothing, and saves
+-- rewriting the whole file once per translated phrase.
+function OfflineTranslate:onFlushSettings()
+    Cache.flush()
 end
 
 --- What to translate instead of opening the selection menu, or nil to let the
@@ -235,9 +245,25 @@ function OfflineTranslate:translateSelection(text, highlight, auto, retried)
         return
     end
 
-    local Trapper = require("ui/trapper")
     local source_lang = Config.get("source_lang")
     local target_lang = Config.get("target_lang")
+
+    -- Asked before anything is forked: a phrase looked up twice should come
+    -- back with no waiting widget and no flash on an e-ink screen at all.
+    local remembered = Translator.cached(text, source_lang, target_lang)
+    if remembered then
+        self:showTranslation({
+            text = text,
+            translated = remembered,
+            highlight = highlight,
+            auto = auto,
+            source_lang = source_lang,
+            target_lang = target_lang,
+        })
+        return
+    end
+
+    local Trapper = require("ui/trapper")
     Trapper:wrap(function()
         local completed, translated, err, detail = Trapper:dismissableRunInSubprocess(function()
             return Translator.translate(text, source_lang, target_lang)
@@ -266,6 +292,10 @@ function OfflineTranslate:translateSelection(text, highlight, auto, retried)
             })
             return
         end
+
+        -- Kept here rather than inside the task: that ran in a fork, and
+        -- anything it wrote died with it.
+        Translator.remember(text, source_lang, target_lang, translated)
 
         self:showTranslation({
             text = text,
@@ -483,6 +513,33 @@ function OfflineTranslate:addToMainMenu(menu_items)
                 keep_menu_open = true,
                 callback = function()
                     self:testConnection()
+                end,
+            },
+            {
+                text = _("Remember translations"),
+                checked_func = function()
+                    return Config.get("cache_enabled")
+                end,
+                callback = function()
+                    Config.set("cache_enabled", not Config.get("cache_enabled"))
+                end,
+                separator = true,
+            },
+            {
+                text_func = function()
+                    return T(_("Clear remembered translations (%1)"), Cache.count())
+                end,
+                enabled_func = function()
+                    return Cache.count() > 0
+                end,
+                keep_menu_open = true,
+                callback = function(touchmenu_instance)
+                    Cache.clear()
+                    -- Without this the item would keep showing the count it had
+                    -- before it was emptied.
+                    if touchmenu_instance then
+                        touchmenu_instance:updateItems()
+                    end
                 end,
             },
         },
