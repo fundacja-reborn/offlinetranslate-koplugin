@@ -26,4 +26,29 @@ return {
     ["%1 is not an address on this device. Text you translate will leave it over the network."] =
         "%1 nie jest adresem na tym urządzeniu. Tłumaczony tekst opuści je przez sieć.",
     ["Use this address"] = "Użyj tego adresu",
+
+    -- Connection test
+    ["Test connection"] = "Testuj połączenie",
+    ["Testing connection…"] = "Testowanie połączenia…",
+    ["Connected to %1 at %2."] = "Połączono z %1 pod adresem %2.",
+    ["Engine: %1"] = "Silnik: %1",
+    ["Model for translating from %1 to %2 is installed."] =
+        "Model do tłumaczenia z %1 na %2 jest zainstalowany.",
+
+    -- Error messages, one per normalized provider error code
+    ["Cannot reach the translation server at %1."] =
+        "Nie można połączyć się z serwerem tłumaczeń pod adresem %1.",
+    ["The translation server did not respond in time."] =
+        "Serwer tłumaczeń nie odpowiedział na czas.",
+    ["No model installed for translating from %1 to %2."] =
+        "Brak zainstalowanego modelu do tłumaczenia z %1 na %2.",
+    ["The translation server sent an unexpected response."] =
+        "Serwer tłumaczeń zwrócił nieoczekiwaną odpowiedź.",
+    ["The translation server reported an error."] = "Serwer tłumaczeń zgłosił błąd.",
+    ["The translation server is still loading models. Try again in a moment."] =
+        "Serwer tłumaczeń wczytuje modele. Spróbuj ponownie za chwilę.",
+    ["The server at %1 speaks a newer protocol than this plugin. Update the plugin."] =
+        "Serwer pod adresem %1 używa nowszej wersji protokołu niż ta wtyczka. Zaktualizuj wtyczkę.",
+    ["The server at %1 speaks an older protocol than this plugin. Update the server."] =
+        "Serwer pod adresem %1 używa starszej wersji protokołu niż ta wtyczka. Zaktualizuj serwer.",
 }

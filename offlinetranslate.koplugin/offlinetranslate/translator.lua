@@ -1,0 +1,167 @@
+--[[--
+The facade the UI talks to: picks the configured provider, hands it the text,
+and returns either a translation or one normalized error code.
+
+Everything here is written to run inside `Trapper:dismissableRunInSubprocess`,
+which is how the UI stays responsive while a server is not answering. That means
+a fork: whatever a call learns dies with the child process. Anything the parent
+should keep comes back as the last return value and is applied with
+`Translator.noteResult`.
+
+@module offlinetranslate.translator
+--]]--
+
+local logger = require("logger")
+local util = require("util")
+local Config = require("offlinetranslate/config")
+local Registry = require("offlinetranslate/providers/registry")
+
+--- Range of the companion contract this plugin implements (D9). Bumped only
+-- when the contract changes in a way the other side cannot follow.
+local PROTOCOL_MIN, PROTOCOL_MAX = 1, 1
+
+local Translator = {}
+
+-- Per session, per (provider, endpoint): a handshake that succeeded once does
+-- not need repeating. Only meaningful in the parent process, see `noteResult`.
+local protocol_checked = {}
+
+local function protocolKey(provider_id, endpoint)
+    return provider_id .. " " .. tostring(endpoint)
+end
+
+--- The configured provider, bound to its endpoint and timeouts.
+-- @treturn table|nil nil when the settings name a provider that has no
+-- implementation, which is a bug rather than a state the user can create
+local function currentProvider()
+    local id = Config.getProvider()
+    local provider = Registry.create(id, {
+        endpoint = Config.getEndpoint(id),
+        block_timeout = Config.get("connect_timeout"),
+        total_timeout = Config.get("total_timeout"),
+    })
+    if not provider then
+        logger.warn("offlinetranslate: no implementation for provider", id)
+    end
+    return provider
+end
+
+--- Compares a version reported by a server with what this plugin speaks.
+-- @int|nil protocol version from `/health`
+-- @treturn string|nil nil when compatible, else `server_newer` or `server_older`
+function Translator.protocolMismatch(protocol)
+    if type(protocol) ~= "number" then
+        return nil -- a provider whose contract carries no version
+    end
+    if protocol > PROTOCOL_MAX then
+        return "server_newer"
+    elseif protocol < PROTOCOL_MIN then
+        return "server_older"
+    end
+    return nil
+end
+
+--- Checks the protocol once per session before the first translation.
+-- @treturn string|nil normalized error code
+-- @treturn table|nil what the parent should learn from the handshake
+local function handshake(provider)
+    if not provider.has_protocol then
+        return nil
+    end
+    if protocol_checked[protocolKey(provider.id, provider.endpoint)] then
+        return nil
+    end
+
+    local info, err = provider:checkHealth()
+    if not info then
+        -- Whatever stopped the handshake would have stopped the translation
+        -- too; report it now instead of paying for a second round trip.
+        return err
+    end
+
+    local detail = {
+        provider = provider.id,
+        endpoint = provider.endpoint,
+        protocol = info.protocol,
+        protocol_mismatch = Translator.protocolMismatch(info.protocol),
+    }
+    if detail.protocol_mismatch then
+        -- An answer this plugin cannot read is a bad response; the detail is
+        -- what turns it into a sentence naming the side that is behind.
+        return "bad_response", detail
+    end
+    return nil, detail
+end
+
+--- Translates a selection.
+--
+-- @string text selection, exactly as the user made it
+-- @string source_lang
+-- @string target_lang
+-- @treturn string|nil translated text
+-- @treturn string|nil normalized error code
+-- @treturn table|nil detail to pass to `Translator.noteResult`
+function Translator.translate(text, source_lang, target_lang)
+    local provider = currentProvider()
+    if not provider then
+        return nil, "unreachable"
+    end
+
+    local err, detail = handshake(provider)
+    if err then
+        return nil, err, detail
+    end
+
+    -- Text comes out of a book, and a badly encoded one hands us bytes that are
+    -- not valid UTF-8. A replacement character in the request is a better
+    -- outcome than a request that cannot be built at all.
+    local translated, translate_err = provider:translate(
+        util.fixUtf8(text, "�"), source_lang, target_lang)
+    return translated, translate_err, detail
+end
+
+--- Asks the configured server what it is - the "Test connection" menu item.
+--
+-- @treturn table|nil `{provider, endpoint, source_lang, target_lang, engine,
+-- version, protocol, protocol_mismatch, pair_supported}`
+-- @treturn string|nil normalized error code
+function Translator.testConnection()
+    local provider = currentProvider()
+    if not provider then
+        return nil, "unreachable"
+    end
+
+    local source_lang = Config.get("source_lang")
+    local target_lang = Config.get("target_lang")
+    local info, err = provider:checkHealth(source_lang, target_lang)
+    if not info then
+        return nil, err
+    end
+
+    info.provider = provider.id
+    info.endpoint = provider.endpoint
+    info.source_lang = source_lang
+    info.target_lang = target_lang
+    info.protocol_mismatch = Translator.protocolMismatch(info.protocol)
+    return info
+end
+
+--- Applies to this process what a call learned about the server.
+--
+-- A call that ran inside `Trapper:dismissableRunInSubprocess` ran in a forked
+-- child whose memory is gone by the time its result arrives here. Feeding the
+-- returned detail back is what keeps the protocol handshake down to once per
+-- session instead of once per translation.
+--
+-- @tparam table|nil detail last return value of `translate` or `testConnection`
+function Translator.noteResult(detail)
+    if type(detail) ~= "table" or detail.protocol_mismatch then
+        return
+    end
+    if type(detail.protocol) ~= "number" or not detail.provider or not detail.endpoint then
+        return
+    end
+    protocol_checked[protocolKey(detail.provider, detail.endpoint)] = true
+end
+
+return Translator
