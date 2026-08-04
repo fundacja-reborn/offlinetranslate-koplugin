@@ -93,6 +93,71 @@ local function handshake(provider)
     return nil, detail
 end
 
+--- Timeouts for probing an address nobody chose, in seconds. Short on purpose:
+-- loopback either answers at once or refuses at once, and this runs after a
+-- failure the reader has already waited through.
+local PROBE_BLOCK_TIMEOUT, PROBE_TOTAL_TIMEOUT = 1, 3
+
+--- Addresses worth probing after an `unreachable`, in provider order.
+--
+-- Each provider contributes both the address the user configured and its
+-- built-in default: an address typed one digit wrong is exactly the case where
+-- the server is running and the plugin cannot see it. The pair that just failed
+-- is skipped, and so is anything off this device - autodetection looks for a
+-- local server, and an address on the network is one somebody chose on purpose.
+local function candidates(failed_id, failed_endpoint)
+    local seen, list = {}, {}
+    for _, id in ipairs(Config.getProviders()) do
+        for _, endpoint in ipairs({ Config.getEndpoint(id), Config.getDefaultEndpoint(id) }) do
+            local key = id .. " " .. endpoint
+            local failed = id == failed_id and endpoint == failed_endpoint
+            if not seen[key] and not failed and Config.isLoopback(endpoint) then
+                seen[key] = true
+                list[#list + 1] = { provider = id, endpoint = endpoint }
+            end
+        end
+    end
+    return list
+end
+
+--- Looks for a translation server on this device, after failing to reach the
+-- configured one.
+--
+-- Nothing is scanned in the background and nothing is probed at startup: this
+-- runs only when a call could not reach its server (D8). Each candidate is asked
+-- through its own provider's `checkHealth`, so what tells the two known servers
+-- apart is the same check used everywhere else - both answer `/health`, and only
+-- the shape of the answer settles which is which.
+--
+-- @treturn table|nil `{provider, endpoint, engine, version, protocol,
+-- protocol_mismatch}`; nil when nothing on this device answered
+function Translator.detectServer()
+    local failed = currentProvider()
+    local mismatched
+    for _, candidate in ipairs(candidates(failed and failed.id, failed and failed.endpoint)) do
+        local provider = Registry.create(candidate.provider, {
+            endpoint = candidate.endpoint,
+            block_timeout = PROBE_BLOCK_TIMEOUT,
+            total_timeout = PROBE_TOTAL_TIMEOUT,
+        })
+        local info = provider and provider:checkHealth()
+        if info then
+            info.provider = candidate.provider
+            info.endpoint = candidate.endpoint
+            info.protocol_mismatch = Translator.protocolMismatch(info.protocol)
+            if not info.protocol_mismatch then
+                return info
+            end
+            -- A server this plugin cannot talk to is still worth reporting: it
+            -- names the side that has to be updated, which beats "nothing
+            -- found" while the app is listening right there. Kept only as a
+            -- fallback - a usable server later in the list wins.
+            mismatched = mismatched or info
+        end
+    end
+    return mismatched
+end
+
 --- Translates a selection.
 --
 -- @string text selection, exactly as the user made it

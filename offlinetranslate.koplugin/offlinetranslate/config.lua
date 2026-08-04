@@ -109,6 +109,18 @@ function Config.getEndpoint(provider)
     return url or DEFAULT_ENDPOINTS[provider]
 end
 
+--- Built-in endpoint of a provider, whatever the user has set since.
+--
+-- Worth asking for when looking for a server that is running while the settings
+-- point somewhere else: an address typed one digit wrong is exactly the case
+-- where the default is the right guess.
+--
+-- @string provider provider id
+-- @treturn string|nil URL, nil for an unknown provider
+function Config.getDefaultEndpoint(provider)
+    return DEFAULT_ENDPOINTS[provider]
+end
+
 --- @string provider provider id
 -- @string url endpoint URL, already validated by `Config.parseEndpoint`
 function Config.setEndpoint(provider, url)
