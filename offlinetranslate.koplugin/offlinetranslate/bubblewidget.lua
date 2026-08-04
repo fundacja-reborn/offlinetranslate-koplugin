@@ -18,6 +18,7 @@ rule this bubble needs.
 --]]--
 
 local Blitbuffer = require("ffi/blitbuffer")
+local ButtonTable = require("ui/widget/buttontable")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local Device = require("device")
 local Font = require("ui/font")
@@ -30,6 +31,8 @@ local Size = require("ui/size")
 local TextBoxWidget = require("ui/widget/textboxwidget")
 local TextWidget = require("ui/widget/textwidget")
 local UIManager = require("ui/uimanager")
+local VerticalGroup = require("ui/widget/verticalgroup")
+local VerticalSpan = require("ui/widget/verticalspan")
 local Screen = Device.screen
 
 --- Tallest a bubble may get. Past this the reader is no longer glancing at a
@@ -56,6 +59,11 @@ local BubbleWidget = InputContainer:extend{
     boxes = nil,
     --- Called after the bubble is closed, like `TextViewer.close_callback`.
     close_callback = nil,
+    --- Optional single button under the text. Only needed when the bubble came
+    -- up on its own, without the selection menu ever opening: then this is the
+    -- reader's way back to that menu.
+    button_text = nil,
+    menu_callback = nil,
     face = nil,
     --- Whether the bubble found room next to the selection. Set by `init`;
     -- `newIfItFits` is the way to ask.
@@ -76,6 +84,18 @@ function BubbleWidget:newIfItFits(o)
         return bubble
     end
     return nil
+end
+
+--- The bubble's one button, in the shape ButtonTable expects.
+function BubbleWidget:genButtons()
+    return {{
+        {
+            text = self.button_text,
+            callback = function()
+                self:onSelectionMenu()
+            end,
+        },
+    }}
 end
 
 --- Topmost and bottommost rectangle of the selection.
@@ -117,8 +137,22 @@ function BubbleWidget:init()
     -- needs before capping it. TextBoxWidget wraps to the width it is given and
     -- never shrinks below it, so the natural width has to come from elsewhere.
     local measure = TextWidget:new{ text = self.text, face = self.face }
-    local text_width = math.max(1, math.min(measure:getSize().w, max_text_width))
+    local natural_width = measure:getSize().w
     measure:free()
+    if self.menu_callback then
+        -- A bubble carrying a button has to be wide enough for its label,
+        -- otherwise the one thing in it that gets truncated is the way out.
+        -- A ButtonTable built to shrink settles on exactly that width.
+        local probe = ButtonTable:new{
+            width = max_text_width,
+            shrink_unneeded_width = true,
+            buttons = self:genButtons(),
+            show_parent = self,
+        }
+        natural_width = math.max(natural_width, probe.width)
+        probe:free()
+    end
+    local text_width = math.max(1, math.min(natural_width, max_text_width))
 
     self.text_widget = TextBoxWidget:new{
         text = self.text,
@@ -126,21 +160,43 @@ function BubbleWidget:init()
         width = text_width,
         alignment = "left",
     }
+    local content_widget = self.text_widget
+    if self.menu_callback then
+        self.button_table = ButtonTable:new{
+            width = text_width,
+            buttons = self:genButtons(),
+            zero_sep = true, -- a separating line, the shape every core popup has
+            show_parent = self,
+        }
+        content_widget = VerticalGroup:new{
+            align = "left",
+            self.text_widget,
+            VerticalSpan:new{ width = PADDING },
+            self.button_table,
+        }
+    end
     self.frame = FrameContainer:new{
         background = Blitbuffer.COLOR_WHITE,
         bordersize = BORDER,
         padding = PADDING,
+        -- A ButtonTable brings its own bottom spacing, again as in the core.
+        padding_bottom = self.button_table and 0 or nil,
         margin = 0,
         radius = Size.radius.window,
-        self.text_widget,
+        content_widget,
     }
     local content = self.frame:getSize()
 
     -- Two independent limits: the space this page actually offers around the
-    -- selection, and the height past which a bubble stops being a bubble.
+    -- selection, and the height past which a bubble stops being a bubble. The
+    -- line count is the text's alone - a button row does not make a translation
+    -- longer, it just takes room that the first limit already accounts for.
     if self.text_widget:getAllLineCount() > MAX_LINES
             or content.h > math.max(space_above, space_below) then
         self.text_widget:free()
+        if self.button_table then
+            self.button_table:free()
+        end
         return
     end
     self.fits = true
@@ -211,10 +267,23 @@ function BubbleWidget:onClose()
     return true
 end
 
---- Any tap closes the bubble, inside it or not: it carries no buttons, and a
--- reader who is done with it should not have to aim.
+--- Any tap closes the bubble, inside it or not - a reader who is done with it
+-- should not have to aim. The button, when there is one, is not an exception it
+-- has to make: a child widget gets the gesture first and consumes it
+-- (`WidgetContainer:handleEvent` propagates down before handling anything).
 function BubbleWidget:onTapClose()
     return self:onClose()
+end
+
+--- The way out to the selection menu. A separate exit from `onClose`, and
+-- deliberately not routed through it: `close_callback` clears the selection,
+-- and the menu about to open is a menu about that selection.
+function BubbleWidget:onSelectionMenu()
+    UIManager:close(self)
+    if self.menu_callback then
+        self.menu_callback()
+    end
+    return true
 end
 
 function BubbleWidget:paintTo(...)

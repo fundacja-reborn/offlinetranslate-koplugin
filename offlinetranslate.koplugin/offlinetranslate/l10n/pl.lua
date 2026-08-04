@@ -19,6 +19,9 @@ return {
     ["Companion app"] = "Aplikacja towarzysząca",
     ["Server address"] = "Adres serwera",
     ["Server address: %1"] = "Adres serwera: %1",
+    ["After selecting two or more words: %1"] = "Po zaznaczeniu dwóch lub więcej słów: %1",
+    ["Open the selection menu"] = "Otwórz menu zaznaczenia",
+    ["Translate right away"] = "Tłumacz od razu",
 
     -- Settings menu: server address validation and the privacy warning
     ["%1 is not a valid server address. Enter a full URL, for example %2"] =
@@ -32,6 +35,7 @@ return {
     ["Translating…"] = "Tłumaczenie…",
     ["Translation (%1 → %2)"] = "Tłumaczenie (%1 → %2)",
     ["Original:"] = "Oryginał:",
+    ["Selection menu"] = "Menu zaznaczenia",
     ["The selection is too long: %1 characters, the limit is %2."] =
         "Zaznaczenie jest za długie: %1 znaków, limit to %2.",
 

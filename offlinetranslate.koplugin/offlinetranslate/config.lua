@@ -37,6 +37,10 @@ local DEFAULTS = {
     source_lang = "en",
     target_lang = "pl",
     cache_enabled = true,
+    -- Off, and it has to stay off by default: with this on, a finished
+    -- selection stops opening the menu KOReader opens, and someone who never
+    -- asked for that would read it as the reader breaking.
+    auto_translate = false,
     -- Seconds. Loopback answers at once when the server is up, so a short
     -- connect timeout keeps "nothing is listening" quick to report, while the
     -- total budget still covers a model load on the first request.
