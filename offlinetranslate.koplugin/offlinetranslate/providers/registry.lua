@@ -9,7 +9,7 @@ which is what lets the same code probe an address the user has not chosen yet.
 
 Named `registry.lua`, not `init.lua`: KOReader gives a plugin the search path
 `<plugin>/?.lua` and nothing else (`frontend/pluginloader.lua`), so there is no
-`?/init.lua` pattern to make `require("offlinetranslate/providers")` resolve.
+`?/init.lua` pattern, and a directory cannot be required by its name alone.
 Every module here is required by its file name.
 
 @module offlinetranslate.providers.registry

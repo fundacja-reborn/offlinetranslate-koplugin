@@ -58,11 +58,16 @@ jobs:
       - name: Lint helper scripts
         run: shellcheck tools/*.sh
 
-  i18n:
-    name: i18n catalogs
+  conventions:
+    name: catalogs and namespace
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
 
       - name: Check catalogs against strings used in the code
         run: tools/check-i18n.sh
+
+      # A module of ours required without its prefix would resolve to whatever
+      # another plugin loaded first - silently, and only on some installs.
+      - name: Check how local modules are required
+        run: tools/check-namespace.sh
