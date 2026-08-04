@@ -222,7 +222,9 @@ end
 -- @tparam table highlight the ReaderHighlight instance the selection came from
 -- @bool[opt] auto true when the selection menu never opened, so the result has
 -- to carry the way back to it
-function OfflineTranslate:translateSelection(text, highlight, auto)
+-- @bool[opt] retried true when this run follows a server the plugin found
+-- itself, so it does not go looking for another one
+function OfflineTranslate:translateSelection(text, highlight, auto, retried)
     local length = selectionLength(text)
     if length > MAX_SELECTION_CHARS then
         UIManager:show(InfoMessage:new{
@@ -248,17 +250,17 @@ function OfflineTranslate:translateSelection(text, highlight, auto)
         Translator.noteResult(detail)
 
         if not translated then
-            UIManager:show(InfoMessage:new{
-                text = Errors.message(err, {
-                    endpoint = Config.getEndpoint(),
-                    source_lang = source_lang,
-                    target_lang = target_lang,
-                    protocol_mismatch = detail and detail.protocol_mismatch,
-                }),
-                icon = "notice-warning",
+            self:showFailure({
+                err = err,
+                detail = detail,
+                -- Offered once per attempt: a switch that still cannot reach a
+                -- server must not send the reader round the same loop again.
+                retry = not retried and function()
+                    self:translateSelection(text, highlight, auto, true)
+                end or nil,
                 -- Nothing opened the selection menu, and the error is not a
                 -- reason to make the reader select the same words again.
-                dismiss_callback = auto and function()
+                on_dismiss = auto and function()
                     self:showSelectionMenu()
                 end or nil,
             })
@@ -274,6 +276,74 @@ function OfflineTranslate:translateSelection(text, highlight, auto)
             target_lang = target_lang,
         })
     end)
+end
+
+--- Reports a failed call, and when the server simply is not where the settings
+-- say it is, offers the one this device actually has.
+--
+-- The default provider is the companion app on port 8787 (D8), which is right
+-- for the reader it is written for and wrong for every desktop where the
+-- development backend listens on another port. Rather than defaulting to what
+-- suits developers, the plugin goes looking after a failure - which is also the
+-- only moment it is allowed to: no scanning at startup, no scanning in the
+-- background, loopback only.
+--
+-- Must run inside a `Trapper:wrap`: probing is a network call like any other,
+-- and has to stay interruptible.
+--
+-- @tparam table opts err, detail, retry, on_dismiss
+function OfflineTranslate:showFailure(opts)
+    local context = {
+        endpoint = Config.getEndpoint(),
+        source_lang = Config.get("source_lang"),
+        target_lang = Config.get("target_lang"),
+        protocol_mismatch = opts.detail and opts.detail.protocol_mismatch,
+    }
+
+    local found
+    if opts.retry and opts.err == "unreachable" then
+        local Trapper = require("ui/trapper")
+        local completed
+        completed, found = Trapper:dismissableRunInSubprocess(function()
+            return Translator.detectServer()
+        end, _("Looking for a translation server…"))
+        if not completed then
+            return -- dismissed: the reader knows what they gave up on
+        end
+    end
+
+    if found and not found.protocol_mismatch then
+        UIManager:show(ConfirmBox:new{
+            text = Errors.message(opts.err, context) .. "\n\n" ..
+                T(_("Found %1 at %2. Use it instead?"),
+                    providerName(found.provider), BD.ltr(found.endpoint)),
+            ok_text = _("Use this server"),
+            ok_callback = function()
+                Config.set("provider", found.provider)
+                -- Only when it is not what that provider already points at:
+                -- the settings file is for what the user changed, and pinning a
+                -- default here would outlive the default itself.
+                if found.endpoint ~= Config.getEndpoint(found.provider) then
+                    Config.setEndpoint(found.provider, found.endpoint)
+                end
+                opts.retry()
+            end,
+            -- Fires on the Cancel button and on a tap outside alike, which is
+            -- what the caller means by "the reader is done with this".
+            cancel_callback = opts.on_dismiss,
+        })
+        return
+    end
+
+    UIManager:show(InfoMessage:new{
+        -- Something answered but not something this plugin can talk to: naming
+        -- the side that has to be updated beats "cannot reach the server" while
+        -- that server is listening right there.
+        text = found and Errors.message("bad_response", found)
+            or Errors.message(opts.err, context),
+        icon = "notice-warning",
+        dismiss_callback = opts.on_dismiss,
+    })
 end
 
 --- Shows a finished translation: in a bubble when there is room for one next to
@@ -494,7 +564,9 @@ end
 -- file because it belongs to KOReader - its search path stays valid, unlike the
 -- plugin's own, which PluginLoader restores right after loading - and this way
 -- a reader that never opens the menu never loads it.
-function OfflineTranslate:testConnection()
+-- @bool[opt] retried true when this run follows a server the plugin found
+-- itself, so it does not go looking for another one
+function OfflineTranslate:testConnection(retried)
     local Trapper = require("ui/trapper")
     Trapper:wrap(function()
         local completed, info, err = Trapper:dismissableRunInSubprocess(function()
@@ -506,26 +578,29 @@ function OfflineTranslate:testConnection()
         -- The check ran in a forked child, so the parent is told separately
         -- what it found out about the server.
         Translator.noteResult(info)
-        local reachable = info ~= nil and not info.protocol_mismatch
+        if not info then
+            -- This is the menu item people open when nothing works, so it is
+            -- the first place that should offer the server that does.
+            self:showFailure({
+                err = err,
+                retry = not retried and function()
+                    self:testConnection(true)
+                end or nil,
+            })
+            return
+        end
         UIManager:show(InfoMessage:new{
-            text = self:connectionReport(info, err),
-            icon = reachable and "notice-info" or "notice-warning",
+            text = self:connectionReport(info),
+            icon = info.protocol_mismatch and "notice-warning" or "notice-info",
         })
     end)
 end
 
---- Text of the connection report, for a server that answered and one that did not.
--- @tparam table|nil info result of `Translator.testConnection`
--- @string|nil err normalized error code
+--- Text of the connection report for a server that answered. A server that did
+-- not answer goes through `showFailure`, which can offer another one.
+-- @tparam table info result of `Translator.testConnection`
 -- @treturn string
-function OfflineTranslate:connectionReport(info, err)
-    if not info then
-        return Errors.message(err, {
-            endpoint = Config.getEndpoint(),
-            source_lang = Config.get("source_lang"),
-            target_lang = Config.get("target_lang"),
-        })
-    end
+function OfflineTranslate:connectionReport(info)
     if info.protocol_mismatch then
         return Errors.message("bad_response", info)
     end

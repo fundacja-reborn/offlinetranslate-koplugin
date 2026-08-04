@@ -39,9 +39,12 @@ return {
     ["The selection is too long: %1 characters, the limit is %2."] =
         "Zaznaczenie jest za długie: %1 znaków, limit to %2.",
 
-    -- Connection test
+    -- Connection test and looking for a server after a failure
     ["Test connection"] = "Testuj połączenie",
     ["Testing connection…"] = "Testowanie połączenia…",
+    ["Looking for a translation server…"] = "Szukanie serwera tłumaczeń…",
+    ["Found %1 at %2. Use it instead?"] = "Znaleziono %1 pod adresem %2. Użyć go zamiast tego?",
+    ["Use this server"] = "Użyj tego serwera",
     ["Connected to %1 at %2."] = "Połączono z %1 pod adresem %2.",
     ["Engine: %1"] = "Silnik: %1",
     ["Model for translating from %1 to %2 is installed."] =
