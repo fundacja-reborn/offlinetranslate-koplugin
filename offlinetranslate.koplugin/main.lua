@@ -14,6 +14,7 @@ local ConfirmBox = require("ui/widget/confirmbox")
 local InfoMessage = require("ui/widget/infomessage")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
+local logger = require("logger")
 local util = require("util")
 local T = require("ffi/util").template
 local BubbleWidget = require("offlinetranslate/bubblewidget")
@@ -66,12 +67,22 @@ local function selectionLength(text)
     return #util.splitToChars(text)
 end
 
+--- Names of what a finished multi-word selection does, in menu order. The
+-- stored setting is a boolean; these are what the reader sees.
+local function selectionActionName(auto)
+    if auto then
+        return _("Translate right away")
+    end
+    return _("Open the selection menu")
+end
+
 function OfflineTranslate:init()
     self.ui.menu:registerToMainMenu(self)
     -- Same guard as plugins/qrclipboard.koplugin: there is no highlight module
     -- in the file manager.
     if self.document then
         self:addToHighlightDialog()
+        self:installAutoTranslate()
     end
 end
 
@@ -99,6 +110,100 @@ function OfflineTranslate:addToHighlightDialog()
     end)
 end
 
+--- Lets a finished selection translate itself, skipping the selection menu.
+--
+-- KOReader decides what a finished multi-word selection does in a closed
+-- if/elseif over `default_highlight_action`
+-- (`ReaderHighlight:onHoldRelease`), and the list of actions it dispatches on is
+-- a local table in that file. There is no seam a plugin can register into, so
+-- the only way in is to wrap the one method standing between a selection and
+-- its menu, and to hand back to the original for everything that is not "a
+-- phrase this reader asked to have translated".
+--
+-- The wrapper goes on the **instance**, not on `ReaderHighlight` itself: it dies
+-- with the document, it cannot affect a second reader window, and
+-- `onCloseDocument` puts the original back. If a KOReader release renames the
+-- method, the check below turns this one feature off and leaves the rest of the
+-- plugin working - which is the whole reason the feature is opt-in and defaults
+-- to off.
+function OfflineTranslate:installAutoTranslate()
+    local highlight = self.ui.highlight
+    if not highlight or type(highlight.onShowHighlightMenu) ~= "function" then
+        logger.warn("offlinetranslate: ReaderHighlight:onShowHighlightMenu is gone,",
+            "translating straight from a selection is disabled")
+        return
+    end
+    local core_menu = highlight.onShowHighlightMenu
+    self.core_highlight_menu = core_menu
+    local plugin = self
+    highlight.onShowHighlightMenu = function(this, index)
+        -- The core method is held by this closure, not read back off the
+        -- plugin: whatever state the plugin is in, the path that opens the
+        -- menu KOReader would have opened has to keep working. Claiming a
+        -- selection is the part that requires the plugin to still be attached.
+        local text = plugin.core_highlight_menu and plugin:autoTranslatableText(this, index)
+        if text then
+            plugin:translateSelection(text, this, true)
+            return
+        end
+        return core_menu(this, index)
+    end
+end
+
+--- Puts the core method back. Only a formality while a document is being closed
+-- along with the ReaderHighlight instance we patched, but a patch that is not
+-- removed anywhere is a patch nobody can reason about.
+function OfflineTranslate:removeAutoTranslate()
+    if not self.core_highlight_menu then
+        return
+    end
+    if self.ui and self.ui.highlight then
+        self.ui.highlight.onShowHighlightMenu = self.core_highlight_menu
+    end
+    self.core_highlight_menu = nil
+end
+
+function OfflineTranslate:onCloseDocument()
+    self:removeAutoTranslate()
+end
+
+--- What to translate instead of opening the selection menu, or nil to let the
+-- menu open exactly as KOReader intended.
+--
+-- Everything this says no to is untouched core behaviour, which is why the
+-- checks are all here rather than spread around: an existing highlight the
+-- reader tapped (that is the menu's job), the feature being off, a single word
+-- (those belong to the dictionaries), and a selection past the length limit -
+-- half a chapter is not what this mode is for, and a message about a limit
+-- nobody mentioned would be a worse answer than the menu they expected.
+--
+-- @tparam table highlight the ReaderHighlight instance
+-- @param index annotation index when an existing highlight was tapped
+-- @treturn string|nil cleaned-up selection
+function OfflineTranslate:autoTranslatableText(highlight, index)
+    if index ~= nil or not Config.get("auto_translate") then
+        return nil
+    end
+    local selection = highlight.selected_text
+    if not selection or not isPhrase(selection.text) then
+        return nil
+    end
+    local text = util.cleanupSelectedText(selection.text)
+    if selectionLength(text) > MAX_SELECTION_CHARS then
+        return nil
+    end
+    return text
+end
+
+--- Opens the selection menu KOReader would have opened, for the selection that
+-- is still on screen. This is where the button in the bubble leads.
+function OfflineTranslate:showSelectionMenu()
+    local highlight = self.ui and self.ui.highlight
+    if self.core_highlight_menu and highlight and highlight.selected_text then
+        self.core_highlight_menu(highlight)
+    end
+end
+
 --- Translates a selection and shows the result.
 --
 -- The result goes into a bubble over the selection, so the sentence it came
@@ -115,7 +220,9 @@ end
 --
 -- @string text selection, already cleaned up
 -- @tparam table highlight the ReaderHighlight instance the selection came from
-function OfflineTranslate:translateSelection(text, highlight)
+-- @bool[opt] auto true when the selection menu never opened, so the result has
+-- to carry the way back to it
+function OfflineTranslate:translateSelection(text, highlight, auto)
     local length = selectionLength(text)
     if length > MAX_SELECTION_CHARS then
         UIManager:show(InfoMessage:new{
@@ -149,40 +256,83 @@ function OfflineTranslate:translateSelection(text, highlight)
                     protocol_mismatch = detail and detail.protocol_mismatch,
                 }),
                 icon = "notice-warning",
+                -- Nothing opened the selection menu, and the error is not a
+                -- reason to make the reader select the same words again.
+                dismiss_callback = auto and function()
+                    self:showSelectionMenu()
+                end or nil,
             })
             return
         end
 
-        local close_callback = function()
-            -- Only if no new selection has started in the meantime, the same
-            -- guard the built-in translation uses.
-            if not highlight.highlight_dialog then
-                highlight:clear()
-            end
-        end
-
-        local boxes = self:selectionBoxes(highlight)
-        local bubble = boxes and BubbleWidget:newIfItFits{
-            text = translated,
-            boxes = boxes,
-            close_callback = close_callback,
-        }
-        if bubble then
-            UIManager:show(bubble)
-            return
-        end
-
-        -- The modal hides the page, so it carries the original too - otherwise
-        -- the reader loses the sentence they asked about.
-        local TextViewer = require("ui/widget/textviewer")
-        UIManager:show(TextViewer:new{
-            title = T(_("Translation (%1 → %2)"), source_lang, target_lang),
-            text = translated .. "\n\n" .. _("Original:") .. "\n" .. text,
-            text_type = "lookup",
-            add_default_buttons = true,
-            close_callback = close_callback,
+        self:showTranslation({
+            text = text,
+            translated = translated,
+            highlight = highlight,
+            auto = auto,
+            source_lang = source_lang,
+            target_lang = target_lang,
         })
     end)
+end
+
+--- Shows a finished translation: in a bubble when there is room for one next to
+-- the selection, in a modal when there is not.
+--
+-- Both ways out of the bubble matter. Closing it clears the selection, the same
+-- rule the built-in translation follows; leaving through the button must not,
+-- because the menu that opens next is a menu about that selection.
+--
+-- @tparam table opts text, translated, highlight, auto, source_lang, target_lang
+function OfflineTranslate:showTranslation(opts)
+    local highlight = opts.highlight
+    local close_callback = function()
+        -- Only if no new selection has started in the meantime, the same guard
+        -- the built-in translation uses.
+        if not highlight.highlight_dialog then
+            highlight:clear()
+        end
+    end
+    local menu_callback = opts.auto and function()
+        self:showSelectionMenu()
+    end or nil
+
+    local boxes = self:selectionBoxes(highlight)
+    local bubble = boxes and BubbleWidget:newIfItFits{
+        text = opts.translated,
+        boxes = boxes,
+        close_callback = close_callback,
+        button_text = menu_callback and _("Selection menu") or nil,
+        menu_callback = menu_callback,
+    }
+    if bubble then
+        UIManager:show(bubble)
+        return
+    end
+
+    -- The modal hides the page, so it carries the original too - otherwise the
+    -- reader loses the sentence they asked about.
+    local TextViewer = require("ui/widget/textviewer")
+    local viewer
+    viewer = TextViewer:new{
+        title = T(_("Translation (%1 → %2)"), opts.source_lang, opts.target_lang),
+        text = opts.translated .. "\n\n" .. _("Original:") .. "\n" .. opts.text,
+        text_type = "lookup",
+        add_default_buttons = true,
+        buttons_table = menu_callback and {{
+            {
+                text = _("Selection menu"),
+                callback = function()
+                    -- Closed from the outside on purpose: TextViewer:onClose
+                    -- would run close_callback and clear the selection.
+                    UIManager:close(viewer)
+                    menu_callback()
+                end,
+            },
+        }} or nil,
+        close_callback = close_callback,
+    }
+    UIManager:show(viewer)
 end
 
 --- Rectangles of the current selection, in screen coordinates.
@@ -247,6 +397,18 @@ function OfflineTranslate:addToMainMenu(menu_items)
                 end,
             },
             {
+                text_func = function()
+                    return T(_("After selecting two or more words: %1"),
+                        selectionActionName(Config.get("auto_translate")))
+                end,
+                -- Nothing to patch outside the reader, and an option that does
+                -- nothing is worse than no option.
+                enabled_func = function()
+                    return self.core_highlight_menu ~= nil
+                end,
+                sub_item_table = self:genSelectionActionItems(),
+            },
+            {
                 text = _("Test connection"),
                 keep_menu_open = true,
                 callback = function()
@@ -255,6 +417,23 @@ function OfflineTranslate:addToMainMenu(menu_items)
             },
         },
     }
+end
+
+function OfflineTranslate:genSelectionActionItems()
+    local items = {}
+    for i, auto in ipairs({ false, true }) do
+        items[i] = {
+            text = selectionActionName(auto),
+            radio = true,
+            checked_func = function()
+                return Config.get("auto_translate") == auto
+            end,
+            callback = function()
+                Config.set("auto_translate", auto)
+            end,
+        }
+    end
+    return items
 end
 
 function OfflineTranslate:genProviderItems()
