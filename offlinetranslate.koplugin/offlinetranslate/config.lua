@@ -1,0 +1,134 @@
+--[[--
+Plugin settings: built-in defaults plus whatever the user changed.
+
+The settings file lives in `DataStorage:getSettingsDir()` rather than in the
+plugin directory, so it survives a plugin update. A missing or corrupt file is
+never a reason for the plugin not to work: LuaSettings degrades to an empty
+table and every read here falls back to a default.
+
+@module offlinetranslate.config
+--]]--
+
+local DataStorage = require("datastorage")
+local LuaSettings = require("luasettings")
+
+local SETTINGS_FILE = DataStorage:getSettingsDir() .. "/offlinetranslate.lua"
+
+--- Provider ids in menu order. The registry holding the implementations comes
+-- with the provider layer; what belongs here is their settings side - which
+-- one is selected, and where each one listens.
+local PROVIDERS = { "companion", "libretranslate" }
+
+-- Per provider on purpose. With one shared address field, switching providers
+-- would keep pointing at the previous port, and the failure would read as
+-- "the server is down" instead of "wrong port".
+local DEFAULT_ENDPOINTS = {
+    companion = "http://127.0.0.1:8787",
+    libretranslate = "http://127.0.0.1:5000",
+}
+
+local DEFAULTS = {
+    -- The companion app is the only provider that runs on the target device,
+    -- so that is what a fresh install points at. LibreTranslate is the
+    -- development backend: selected explicitly, or offered by the
+    -- autodetection that follows an `unreachable` error.
+    provider = "companion",
+    source_lang = "en",
+    target_lang = "pl",
+    cache_enabled = true,
+    -- Seconds. Loopback answers at once when the server is up, so a short
+    -- connect timeout keeps "nothing is listening" quick to report, while the
+    -- total budget still covers a model load on the first request.
+    connect_timeout = 2,
+    total_timeout = 8,
+}
+
+local Config = {}
+
+local settings
+
+local function store()
+    if not settings then
+        settings = LuaSettings:open(SETTINGS_FILE)
+    end
+    return settings
+end
+
+--- Provider ids, in the order they should appear in the menu.
+-- @treturn table list of strings; treat as read-only
+function Config.getProviders()
+    return PROVIDERS
+end
+
+--- Reads a setting, falling back to its built-in default.
+-- @string key setting name
+function Config.get(key)
+    local value = store():readSetting(key)
+    if value == nil then
+        return DEFAULTS[key]
+    end
+    return value
+end
+
+--- Writes a setting straight through to disk. Settings change rarely and a
+-- reader can be killed at any moment, so there is nothing to gain by batching.
+-- @string key setting name
+-- @param value value to store
+function Config.set(key, value)
+    store():saveSetting(key, value):flush()
+end
+
+--- Endpoint URL of a provider.
+-- @string[opt] provider provider id; defaults to the selected one
+-- @treturn string URL
+function Config.getEndpoint(provider)
+    provider = provider or Config.get("provider")
+    local endpoints = store():readSetting("endpoints")
+    local url = endpoints and endpoints[provider]
+    return url or DEFAULT_ENDPOINTS[provider]
+end
+
+--- @string provider provider id
+-- @string url endpoint URL, already validated by `Config.parseEndpoint`
+function Config.setEndpoint(provider, url)
+    local endpoints = store():readSetting("endpoints") or {}
+    endpoints[provider] = url
+    Config.set("endpoints", endpoints)
+end
+
+--- Splits an endpoint URL, or returns nil when the string cannot serve as one.
+--
+-- Requests are built on top of this string, so a bare "127.0.0.1:8787" has to
+-- be rejected where the user types it, not at request time. Parsing by hand
+-- instead of through `socket.url` keeps luasocket out of the startup path: a
+-- reader that never translates anything should not pay for loading it.
+--
+-- @string url candidate URL
+-- @treturn table|nil `{scheme = "http", host = "127.0.0.1"}`
+function Config.parseEndpoint(url)
+    if type(url) ~= "string" then return nil end
+    local scheme, authority = url:match("^(%a[%w+.%-]*)://([^/]+)")
+    if not scheme then return nil end
+    scheme = scheme:lower()
+    if scheme ~= "http" and scheme ~= "https" then return nil end
+    authority = authority:gsub("^[^@]*@", "") -- drop user:password@
+    -- IPv6 literals are bracketed: http://[::1]:8787
+    local host = authority:match("^%[([^%]]+)%]") or authority:match("^([^:]+)")
+    if not host or host == "" then return nil end
+    return { scheme = scheme, host = host }
+end
+
+--- Whether an endpoint keeps the text on the device. The plugin exists to keep
+-- text off the network, so anything else is worth confirming before it is set.
+-- @string url endpoint URL
+-- @treturn boolean
+function Config.isLoopback(url)
+    local parsed = Config.parseEndpoint(url)
+    if not parsed then return false end
+    local host = parsed.host
+    if host == "localhost" or host == "::1" then return true end
+    -- The whole 127.0.0.0/8 block loops back, not just 127.0.0.1.
+    return host:match("^127%.%d+%.%d+%.%d+$") ~= nil
+end
+
+return Config

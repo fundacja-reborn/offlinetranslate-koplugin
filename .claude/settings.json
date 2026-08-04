@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(luacheck *)",
+      "Bash(tools/install-dev.sh *)",
+      "Bash(tools/package.sh *)",
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git check-ignore *)",
+      "Bash(git fetch *)"
+    ]
+  }
+}
