@@ -133,15 +133,20 @@ function OfflineTranslate:installAutoTranslate()
             "translating straight from a selection is disabled")
         return
     end
-    self.core_highlight_menu = highlight.onShowHighlightMenu
+    local core_menu = highlight.onShowHighlightMenu
+    self.core_highlight_menu = core_menu
     local plugin = self
     highlight.onShowHighlightMenu = function(this, index)
-        local text = plugin:autoTranslatableText(this, index)
+        -- The core method is held by this closure, not read back off the
+        -- plugin: whatever state the plugin is in, the path that opens the
+        -- menu KOReader would have opened has to keep working. Claiming a
+        -- selection is the part that requires the plugin to still be attached.
+        local text = plugin.core_highlight_menu and plugin:autoTranslatableText(this, index)
         if text then
             plugin:translateSelection(text, this, true)
             return
         end
-        return plugin.core_highlight_menu(this, index)
+        return core_menu(this, index)
     end
 end
 
