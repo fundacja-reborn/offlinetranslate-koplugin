@@ -64,10 +64,18 @@ file, no build step.
 ## Development
 
 ```bash
-luacheck offlinetranslate.koplugin   # static analysis
-tools/check-i18n.sh                  # translation catalogs vs. strings in code
-tools/package.sh                     # build a distributable zip
+tools/test.sh                             # run the test suite
+luacheck offlinetranslate.koplugin test   # static analysis
+tools/check-i18n.sh                       # translation catalogs vs. strings in code
+tools/package.sh                          # build a distributable zip
 ```
+
+The tests in `test/` load the plugin's own modules against stubs of the KOReader
+API, with no test framework and no dependencies - any Lua interpreter runs them
+in about a second. They cover what cannot be checked by using the plugin: how a
+server's answer becomes an error message, the protocol handshake, where a bubble
+is placed, which selections the plugin claims, and how it looks for a server.
+Anything a reader can see is verified by hand instead.
 
 ## License
 

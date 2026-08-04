@@ -1,8 +1,13 @@
--- Static analysis config for the plugin sources.
+-- Static analysis config for the plugin and its tests.
 --
 -- The plugin runs inside KOReader's LuaJIT environment, so the settings below
 -- mirror KOReader's own .luacheckrc where it matters: same standard library,
 -- same globals injected by reader.lua.
+--
+-- `test/` is linted with the same rules and no exemptions, including the ban on
+-- globals: test code that may quietly break the rules the plugin is held to is
+-- test code nobody trusts. The stubs share state through a module, not globals,
+-- for exactly that reason.
 
 std = "luajit"
 unused_args = false
