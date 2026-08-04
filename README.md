@@ -67,6 +67,7 @@ file, no build step.
 tools/test.sh                             # run the test suite
 luacheck offlinetranslate.koplugin test   # static analysis
 tools/check-i18n.sh                       # translation catalogs vs. strings in code
+tools/check-namespace.sh                  # local modules are required with their prefix
 tools/package.sh                          # build a distributable zip
 ```
 
