@@ -80,4 +80,13 @@ Anything a reader can see is verified by hand instead.
 
 ## License
 
-[AGPL-3.0-or-later](LICENSE), matching KOReader's own license.
+Copyright (C) 2026 Fundacja Reborn
+
+This program is free software: you can redistribute it and/or modify it under the
+terms of the GNU Affero General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version. It is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY. See [LICENSE](LICENSE) for the full text.
+
+AGPL-3.0-or-later is KOReader's own license, which is what a plugin loaded into
+its process has to be.
