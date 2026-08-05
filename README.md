@@ -59,8 +59,9 @@ serve them over a local HTTP API:
 3. In its settings, under **Advanced**, enable the HTTP server. It listens on
    `127.0.0.1:5000` and stays bound to loopback unless you tell it otherwise.
 4. In KOReader: **Tools → Offline translate**, and set the two languages. The
-   default provider already points at that address; if anything is off, "Test
-   connection" says so, and a failed call offers to find the server for you.
+   plugin already points at that address out of the box; if anything is off,
+   "Test connection" says so, and a failed call offers to find the server for
+   you.
 
 ### On a desktop, for development
 
@@ -135,9 +136,9 @@ neither is available natively.
 The tests in `test/` load the plugin's own modules against stubs of the KOReader
 API, with no test framework and no dependencies - any Lua interpreter runs them
 in about a second. They cover what cannot be checked by using the plugin: how a
-server's answer becomes an error message, the protocol handshake, where a bubble
-is placed, which selections the plugin claims, and how it looks for a server.
-Anything a reader can see is verified by hand instead.
+server's answer becomes an error message, where a bubble is placed, which
+selections the plugin claims, which languages a picker offers, and how it looks
+for a server. Anything a reader can see is verified by hand instead.
 
 ## License
 
