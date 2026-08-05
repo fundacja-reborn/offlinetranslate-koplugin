@@ -2,8 +2,20 @@
 
 Taken on an Onyx Boox Page (e-ink, Android), KOReader with this plugin and
 [Translator](https://github.com/DavidVentura/offline-translator) serving the
-translation API on `127.0.0.1:5000`. Converted to greyscale and halved in size,
-which costs nothing on images that were greyscale to begin with.
+translation API on `127.0.0.1:5000`.
+
+Processed with:
+
+```bash
+magick <shot>.png -colorspace Gray -resize 50% -strip \
+    -bordercolor '#808080' -border 3 PNG8:<name>.png
+```
+
+Greyscale and half size cost nothing on images that were greyscale to begin
+with - 996 KB became 276 KB. The border is part of the file rather than styling
+in the README because GitHub strips `style` from HTML in markdown, and a white
+screenshot on a white page has no edge otherwise. Grey rather than black so it
+reads on a dark theme too. Match it when adding a new screenshot.
 
 The book on screen is *Saturnin* by Zdeněk Jirotka, in Leszek Engelking's Polish
 translation - Wydawnictwo Afera, Wrocław, and Karolinum Press, Prague, 2018,
