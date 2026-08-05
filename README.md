@@ -73,8 +73,9 @@ so edits are picked up on the next restart.
 Everything has a working default, and the plugin runs without a configuration
 file. Settings live in KOReader's settings directory, so they survive plugin
 updates, and are all edited from **Tools → Offline translate**: the language
-pair, which provider to use and where it listens, what a multi-word selection
-does, a connection test, and the translation cache.
+pair, the address the server listens on, whether a multi-word selection opens
+the menu or translates right away, a connection test, and the translation
+cache.
 
 The two language items list what the server itself reports it can do, asked
 fresh each time they are opened. That is deliberate: language packs are
