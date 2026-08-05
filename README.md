@@ -59,8 +59,21 @@ serve them over a local HTTP API:
 3. In its settings, under **Advanced**, enable the HTTP server. It listens on
    `127.0.0.1:5000` and stays bound to loopback unless you tell it otherwise.
 4. In KOReader: **Tools → Offline translate**, and set the two languages. The
-   default provider already points at that address; if anything is off, "Test
-   connection" says so, and a failed call offers to find the server for you.
+   plugin already points at that address out of the box; if anything is off,
+   "Test connection" says so, and a failed call offers to find the server for
+   you.
+
+**After a reboot, the server needs starting once.** It runs as a foreground
+service with a notification, so leaving the app or closing it does not stop it -
+restarting the device does. Translator brings the server back when its own
+process starts, and after a reboot nothing starts that process on its own. So
+either open the app once each time you restart the reader, or let the system do
+it: allow Translator to launch at startup in whatever your device calls its
+auto-start settings, and, if your device is aggressive about closing background
+apps, exempt it from battery optimisation too.
+
+Nothing breaks if you forget. The plugin says it cannot reach the server, at
+which point starting the app is all it takes.
 
 ### On a desktop, for development
 
@@ -135,9 +148,9 @@ neither is available natively.
 The tests in `test/` load the plugin's own modules against stubs of the KOReader
 API, with no test framework and no dependencies - any Lua interpreter runs them
 in about a second. They cover what cannot be checked by using the plugin: how a
-server's answer becomes an error message, the protocol handshake, where a bubble
-is placed, which selections the plugin claims, and how it looks for a server.
-Anything a reader can see is verified by hand instead.
+server's answer becomes an error message, where a bubble is placed, which
+selections the plugin claims, which languages a picker offers, and how it looks
+for a server. Anything a reader can see is verified by hand instead.
 
 ## License
 
