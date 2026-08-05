@@ -68,9 +68,9 @@ service with a notification, so leaving the app or closing it does not stop it -
 restarting the device does. Translator brings the server back when its own
 process starts, and after a reboot nothing starts that process on its own. So
 either open the app once each time you restart the reader, or let the system do
-it: allow Translator to launch at startup in your device's auto-start settings
-(Onyx keeps these with the power settings), and, if your device is aggressive
-about closing background apps, exempt it from battery optimisation too.
+it: allow Translator to launch at startup in whatever your device calls its
+auto-start settings, and, if your device is aggressive about closing background
+apps, exempt it from battery optimisation too.
 
 Nothing breaks if you forget. The plugin says it cannot reach the server, at
 which point starting the app is all it takes.
