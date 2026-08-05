@@ -90,6 +90,12 @@ back to English. Translations live in
 `offlinetranslate.koplugin/offlinetranslate/l10n/`; adding a language is one
 file, no build step.
 
+## Why it works the way it does
+
+[DECISIONS.md](DECISIONS.md) collects the decisions that shaped the code - what
+each one was weighed against and what it costs. Worth reading before changing
+anything that looks arbitrary.
+
 ## Development
 
 ```bash
