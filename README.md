@@ -6,6 +6,9 @@ bubble anchored to the selection.
 
 No cloud service, no account, no text leaving the device.
 
+<img src="docs/screenshots/bubble.png" alt="A Polish paragraph on an e-ink
+screen with its English translation in a bubble above the selection" width="380">
+
 > **Status: pre-release.** The plugin works end to end and is being used daily,
 > but it has not been tagged or packaged yet, and nothing about it is promised
 > to stay put until it is.
@@ -21,6 +24,22 @@ The plugin does not replace KOReader's dictionary path, does not override the
 built-in `Translator`, and does not change what a long press on a single word
 does. It adds one button, for the case dictionaries handle badly: phrases and
 whole sentences.
+
+<img src="docs/screenshots/selection-menu.png" alt="KOReader's selection menu
+with Translate (offline) added next to the built-in Translate button, everything
+else unchanged" width="380">
+
+That is the whole footprint in the selection menu: one entry, immediately after
+the one KOReader already had, which is still there and still does what it did.
+
+When a translation is too long for a bubble, or the selection leaves no room for
+one, it opens in a full window instead - carrying the original text, because at
+that size the page underneath is hidden and the sentence you asked about is the
+thing you need to compare against.
+
+<img src="docs/screenshots/modal.png" alt="A long translation shown in a full
+window, with the original Polish text below it under the heading Original"
+width="380">
 
 ### Skipping the menu: translate as soon as you let go
 
@@ -41,6 +60,9 @@ One thing it cannot override. If you have set KOReader's own action for a
 finished selection to something other than "Ask with popup dialog" (**Settings →
 Taps and gestures → Long-press on text**), that setting wins and this one does
 nothing. You chose it on purpose; a plugin has no business undoing that.
+
+<img src="docs/screenshots/selection-action.png" alt="The setting, with two
+options: Open the selection menu, and Translate right away" width="380">
 
 ## Requirements
 
@@ -109,6 +131,10 @@ updates, and are all edited from **Tools → Offline translate**: the language
 pair, the address the server listens on, whether a multi-word selection opens
 the menu or translates right away, a connection test, and the translation
 cache.
+
+<img src="docs/screenshots/settings.png" alt="The plugin's settings: the two
+languages, the server address, what a multi-word selection does, a connection
+test, and the translation cache" width="380">
 
 The two language items list what the server itself reports it can do, asked
 fresh each time they are opened. That is deliberate: language packs are
