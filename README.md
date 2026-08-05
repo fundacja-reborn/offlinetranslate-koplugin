@@ -9,9 +9,11 @@ No cloud service, no account, no text leaving the device.
 <img src="docs/screenshots/bubble.png" alt="A Polish paragraph on an e-ink
 screen with its English translation in a bubble above the selection" width="380">
 
-> **Status: pre-release.** The plugin works end to end and is being used daily,
-> but it has not been tagged or packaged yet, and nothing about it is promised
-> to stay put until it is.
+> **Status: released.** [v0.1.0](https://github.com/fundacja-reborn/offlinetranslate-koplugin/releases/latest)
+> is out, and the plugin is in daily use. The leading zero is deliberate:
+> nothing here is expected to move, but the plugin sits on somebody else's API
+> on both sides and has to keep working across KOReader releases, so the version
+> stays below one until both have been quiet for a while.
 
 ## What it does, and what it deliberately does not
 
@@ -113,8 +115,12 @@ loopback address is fine.
 
 ## Install
 
-Copy `offlinetranslate.koplugin/` into the `plugins/` directory of your KOReader
-data directory, then restart KOReader. For development on macOS:
+Download the zip from the
+[latest release](https://github.com/fundacja-reborn/offlinetranslate-koplugin/releases/latest),
+unpack it, and copy the `offlinetranslate.koplugin/` directory it contains into
+the `plugins/` directory of your KOReader data directory. Restart KOReader.
+Copying that directory straight out of a clone of this repository works just as
+well. For development on macOS:
 
 ```bash
 tools/install-dev.sh
