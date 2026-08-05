@@ -27,12 +27,22 @@ module_dir="$plugin_dir/offlinetranslate"
 
 status=0
 
+# Indent a block of matches. Read line by line rather than `sed 's/^/  /'`:
+# what travels through here is source code, which holds every character sed
+# would want escaping for, and this keeps each line exactly as it was. Same
+# shape as bullet_list in check-i18n.sh.
+indent() {
+    while IFS= read -r line; do
+        echo "  $line"
+    done
+}
+
 # 1. Bare requires of names we own.
 while IFS= read -r path; do
     name=$(basename "$path" .lua)
     if matches=$(grep -rn --include='*.lua' "require(\"${name}\")" "$plugin_dir"); then
         echo "Module required without the offlinetranslate/ prefix: ${name}"
-        echo "$matches" | sed 's/^/  /'
+        echo "$matches" | indent
         status=1
     fi
 done < <(find "$module_dir" -name '*.lua' | sort)
@@ -41,7 +51,7 @@ done < <(find "$module_dir" -name '*.lua' | sort)
 while IFS= read -r module; do
     if [ ! -f "$plugin_dir/${module}.lua" ]; then
         echo "Required module does not exist: ${module}"
-        grep -rn --include='*.lua' "require(\"${module}\")" "$plugin_dir" | sed 's/^/  /'
+        grep -rn --include='*.lua' "require(\"${module}\")" "$plugin_dir" | indent
         status=1
     fi
 done < <(grep -rho --include='*.lua' 'require("offlinetranslate/[^"]*")' "$plugin_dir" \
