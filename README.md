@@ -178,6 +178,27 @@ server's answer becomes an error message, where a bubble is placed, which
 selections the plugin claims, which languages a picker offers, and how it looks
 for a server. Anything a reader can see is verified by hand instead.
 
+## Who makes this
+
+[Reborn Foundation](https://reborn.org.pl), a non-profit in Poland. This plugin
+came out of the same conviction as the rest of our work: software should not
+have to see your data in order to be useful to you. Here that means a
+translation engine on your own device; elsewhere it means encryption you hold
+the keys to.
+
+The other thing we build is [**re/apps**](https://reapps.eu) - two offline-first
+web apps under the same AGPL licence:
+
+- **[re/notes](https://reapps.eu/notes)** - notes and documents, in Markdown
+- **[re/task](https://reapps.eu/task)** - tasks, subtasks and reminders
+
+Both are end-to-end encrypted with a zero-knowledge design: everything is
+encrypted on your device before it reaches the server, which holds ciphertext
+and can read none of it - not your notes, not your tasks, not the metadata.
+Free to use, no email required, hosted in the EU, no tracking and no ads. And
+[open source](https://github.com/fundacja-reborn/reapps), so you can host it
+yourself rather than take our word for any of the above.
+
 ## License
 
 Copyright (C) 2026 Fundacja Reborn
