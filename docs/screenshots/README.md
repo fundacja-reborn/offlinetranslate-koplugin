@@ -5,10 +5,15 @@ Taken on an Onyx Boox Page (e-ink, Android), KOReader with this plugin and
 translation API on `127.0.0.1:5000`. Converted to greyscale and halved in size,
 which costs nothing on images that were greyscale to begin with.
 
-The book on screen is Zdeněk Jirotka's *Saturnin*, in Polish translation. The
-passages are visible only as much as a screenshot of a reader inevitably shows
-them, and they are here to demonstrate the software rather than to reproduce the
-text.
+The book on screen is *Saturnin* by Zdeněk Jirotka, in Leszek Engelking's Polish
+translation - Wydawnictwo Afera, Wrocław, and Karolinum Press, Prague, 2018,
+ISBN 978-83-65707-22-2. Text © Zdeněk Jirotka - heirs, 2018; translation
+© Leszek Engelking, 2018.
+
+The passages are visible only as far as a screenshot of a reader inevitably
+shows them, and they are here to explain how the software behaves rather than to
+reproduce the text. A translation is a work in its own right, which is why the
+translator is named alongside the author.
 
 | File | What it shows |
 | --- | --- |
