@@ -22,6 +22,26 @@ built-in `Translator`, and does not change what a long press on a single word
 does. It adds one button, for the case dictionaries handle badly: phrases and
 whole sentences.
 
+### Skipping the menu: translate as soon as you let go
+
+If translating is mostly what you select text for, the menu in between is a step
+you can remove. In **Tools → Offline translate**, set **"After selecting two or
+more words"** to **"Translate right away"**. Finishing a selection of two words
+or more then goes straight to the translation, in a bubble over the sentence it
+came from.
+
+It is off until you ask for it, and that is deliberate: with it on, selecting
+text stops doing what KOReader does, and nobody should run into that without
+having chosen it. Everything the plugin does not claim still opens the usual
+menu - single words, an existing highlight you tapped, a selection longer than
+the limit - and every translation carries a **Selection menu** button, so the
+menu you skipped is one tap away.
+
+One thing it cannot override. If you have set KOReader's own action for a
+finished selection to something other than "Ask with popup dialog" (**Settings →
+Taps and gestures → Long-press on text**), that setting wins and this one does
+nothing. You chose it on purpose; a plugin has no business undoing that.
+
 ## Requirements
 
 KOReader, and a translation server answering on loopback. The plugin never asks
