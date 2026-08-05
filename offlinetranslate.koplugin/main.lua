@@ -34,12 +34,10 @@ local OfflineTranslate = WidgetContainer:extend{
 -- no local model will translate in a time worth waiting for.
 local MAX_SELECTION_CHARS = 1000
 
---- Provider ids are stable keys in the settings file; these are what the user
+--- Provider ids are stable keys in the settings file; these are what the reader
 -- sees. "LibreTranslate" is a product name and stays untranslated.
 local function providerName(provider)
-    if provider == "companion" then
-        return _("Companion app")
-    elseif provider == "libretranslate" then
+    if provider == "libretranslate" then
         return "LibreTranslate"
     end
     return provider
@@ -294,20 +292,16 @@ function OfflineTranslate:translateSelection(text, highlight, auto, retried)
 
     local Trapper = require("ui/trapper")
     Trapper:wrap(function()
-        local completed, translated, err, detail = Trapper:dismissableRunInSubprocess(function()
+        local completed, translated, err = Trapper:dismissableRunInSubprocess(function()
             return Translator.translate(text, source_lang, target_lang)
         end, _("Translating…"))
         if not completed then
             return -- dismissed: the user knows what they gave up on
         end
-        -- The translation ran in a forked child, so the parent is told
-        -- separately what it found out about the server.
-        Translator.noteResult(detail)
 
         if not translated then
             self:showFailure({
                 err = err,
-                detail = detail,
                 -- Offered once per attempt: a switch that still cannot reach a
                 -- server must not send the reader round the same loop again.
                 retry = not retried and function()
@@ -340,23 +334,21 @@ end
 --- Reports a failed call, and when the server simply is not where the settings
 -- say it is, offers the one this device actually has.
 --
--- The default provider is the companion app on port 8787 (D8), which is right
--- for the reader it is written for and wrong for every desktop where the
--- development backend listens on another port. Rather than defaulting to what
--- suits developers, the plugin goes looking after a failure - which is also the
--- only moment it is allowed to: no scanning at startup, no scanning in the
--- background, loopback only.
+-- The default address is the one both known servers use, so most installs never
+-- need this. What it is for is the address typed one digit wrong, or a server
+-- moved to another port: "cannot reach the server" is a useless thing to say
+-- while that server is listening two ports away. It runs only after a failure -
+-- no scanning at startup, no scanning in the background, loopback only.
 --
 -- Must run inside a `Trapper:wrap`: probing is a network call like any other,
 -- and has to stay interruptible.
 --
--- @tparam table opts err, detail, retry, on_dismiss
+-- @tparam table opts err, retry, on_dismiss
 function OfflineTranslate:showFailure(opts)
     local context = {
         endpoint = Config.getEndpoint(),
         source_lang = Config.get("source_lang"),
         target_lang = Config.get("target_lang"),
-        protocol_mismatch = opts.detail and opts.detail.protocol_mismatch,
     }
 
     local found
@@ -371,7 +363,7 @@ function OfflineTranslate:showFailure(opts)
         end
     end
 
-    if found and not found.protocol_mismatch then
+    if found then
         UIManager:show(ConfirmBox:new{
             text = Errors.message(opts.err, context) .. "\n\n" ..
                 T(_("Found %1 at %2. Use it instead?"),
@@ -395,11 +387,7 @@ function OfflineTranslate:showFailure(opts)
     end
 
     UIManager:show(InfoMessage:new{
-        -- Something answered but not something this plugin can talk to: naming
-        -- the side that has to be updated beats "cannot reach the server" while
-        -- that server is listening right there.
-        text = found and Errors.message("bad_response", found)
-            or Errors.message(opts.err, context),
+        text = Errors.message(opts.err, context),
         icon = "notice-warning",
         dismiss_callback = opts.on_dismiss,
     })
@@ -470,20 +458,16 @@ end
 function OfflineTranslate:chooseLanguage(setting, touchmenu_instance, retried)
     local Trapper = require("ui/trapper")
     Trapper:wrap(function()
-        local completed, languages, err, detail = Trapper:dismissableRunInSubprocess(function()
+        local completed, languages, err = Trapper:dismissableRunInSubprocess(function()
             return Translator.languages()
         end, _("Loading languages…"))
         if not completed then
             return -- dismissed: the reader knows what they gave up on
         end
-        -- The fetch ran in a forked child, so the parent is told separately
-        -- what it found out about the server.
-        Translator.noteResult(detail)
 
         if not languages then
             self:showFailure({
                 err = err,
-                detail = detail,
                 retry = not retried and function()
                     self:chooseLanguage(setting, touchmenu_instance, true)
                 end or nil,
@@ -694,12 +678,6 @@ function OfflineTranslate:addToMainMenu(menu_items)
             },
             {
                 text_func = function()
-                    return T(_("Provider: %1"), providerName(Config.getProvider()))
-                end,
-                sub_item_table = self:genProviderItems(),
-            },
-            {
-                text_func = function()
                     return T(_("Server address: %1"), BD.ltr(Config.getEndpoint()))
                 end,
                 tap_input_func = function()
@@ -779,25 +757,6 @@ function OfflineTranslate:genSelectionActionItems()
     return items
 end
 
-function OfflineTranslate:genProviderItems()
-    local providers = Config.getProviders()
-    local items = {}
-    for i = 1, #providers do
-        local provider = providers[i]
-        items[i] = {
-            text = providerName(provider),
-            radio = true,
-            checked_func = function()
-                return Config.getProvider() == provider
-            end,
-            callback = function()
-                Config.set("provider", provider)
-            end,
-        }
-    end
-    return items
-end
-
 --- Stores the endpoint of the currently selected provider, refusing anything
 -- that is not a usable URL and confirming anything that leaves the device.
 function OfflineTranslate:setEndpoint(input)
@@ -848,9 +807,6 @@ function OfflineTranslate:testConnection(retried)
         if not completed then
             return -- dismissed: the user knows what they gave up on
         end
-        -- The check ran in a forked child, so the parent is told separately
-        -- what it found out about the server.
-        Translator.noteResult(info)
         if not info then
             -- This is the menu item people open when nothing works, so it is
             -- the first place that should offer the server that does.
@@ -864,7 +820,7 @@ function OfflineTranslate:testConnection(retried)
         end
         UIManager:show(InfoMessage:new{
             text = self:connectionReport(info),
-            icon = info.protocol_mismatch and "notice-warning" or "notice-info",
+            icon = "notice-info",
         })
     end)
 end
@@ -874,19 +830,9 @@ end
 -- @tparam table info result of `Translator.testConnection`
 -- @treturn string
 function OfflineTranslate:connectionReport(info)
-    if info.protocol_mismatch then
-        return Errors.message("bad_response", info)
-    end
-
     local lines = {
         T(_("Connected to %1 at %2."), providerName(info.provider), BD.ltr(info.endpoint)),
     }
-    if info.engine then
-        -- Engine and version are one line of diagnostics, not a sentence: the
-        -- server is free to report either without the other.
-        local engine = info.version and (info.engine .. " " .. info.version) or info.engine
-        table.insert(lines, T(_("Engine: %1"), engine))
-    end
     if info.pair_supported == true then
         table.insert(lines, T(_("Model for translating from %1 to %2 is installed."),
             info.source_lang, info.target_lang))

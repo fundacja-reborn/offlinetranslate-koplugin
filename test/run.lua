@@ -1,10 +1,9 @@
 --[[--
 Runs the plugin's modules outside KOReader, on stubs, and checks what no smoke
-test can reach: how a server's answer becomes a normalized error code, the
-protocol handshake, where a bubble lands, which selections the plugin claims for
-itself, and how it goes looking for a server. Everything a reader can see is
-checked by hand instead - those scenarios live in the project's SMOKE-TESTS
-document, not here.
+test can reach: how a server's answer becomes a normalized error code, where a
+bubble lands, which selections the plugin claims for itself, and how it goes
+looking for a server. Everything a reader can see is checked by hand instead -
+those scenarios live in the project's SMOKE-TESTS document, not here.
 
 No test framework, for the same reason the plugin has no dependencies: a runner
 that is twenty lines of `check()` costs nothing to keep working, and this has to
@@ -160,153 +159,24 @@ reset({})
 check("libre list unreachable",
     select(2, provider("libretranslate"):listLanguages()), "unreachable")
 
--- Companion ------------------------------------------------------------------
-
-reset({ ["POST /translate"] = { code = 200, body = '{"translation":"Szybki lis.","ms":18}' } })
-text, err = provider("companion", "http://127.0.0.1:8787"):translate("A quick fox.", "en", "pl")
-check("companion ok text", text, "Szybki lis.")
-check("companion ok err", err, nil)
-
-reset({ ["POST /translate"] = { code = 409, body = '{"error":"model_missing","source":"en","target":"pl"}' } })
-check("companion 409", select(2, provider("companion"):translate("hi", "en", "pl")), "model_missing")
-
-reset({ ["POST /translate"] = { code = 503, body = '{"error":"loading"}' } })
-check("companion 503", select(2, provider("companion"):translate("hi", "en", "pl")), "loading")
-
-reset({ ["POST /translate"] = { code = 404, body = "" } })
-check("companion 404", select(2, provider("companion"):translate("hi", "en", "pl")), "bad_response")
-
-reset({ ["GET /health"] = { code = 200, body = '{"status":"ok","engine":"bergamot","version":"0.1.0","protocol":1}' } })
-info, err = provider("companion"):checkHealth()
-check("companion health engine", info and info.engine, "bergamot")
-check("companion health version", info and info.version, "0.1.0")
-check("companion health protocol", info and info.protocol, 1)
-check("companion health err", err, nil)
-check("companion health single request", #state.requests, 1)
-
-reset({ ["GET /health"] = { code = 200, body = '{"status":"ok","engine":"bergamot"}' } })
-check("companion health protocol default", provider("companion"):checkHealth().protocol, 1)
-
--- A LibreTranslate answering the companion's /health, which is what a wrong
--- port looks like: bare {"status":"ok"} with nothing identifying the engine.
-reset({ ["GET /health"] = { code = 200, body = '{"status":"ok"}' } })
-info, err = provider("companion"):checkHealth()
-check("companion health not ours", info, nil)
-check("companion health not ours err", err, "bad_response")
-
-reset({
-    ["GET /health"] = { code = 200, body = '{"status":"ok","engine":"bergamot","protocol":1}' },
-    ["GET /languages"] = { code = 200, body =
-        '{"pairs":[{"source":"en","target":"pl","installed":true},' ..
-        '{"source":"en","target":"de","installed":false}]}' },
-})
-check("companion pair installed", provider("companion"):checkHealth("en", "pl").pair_supported, true)
-reset({
-    ["GET /health"] = { code = 200, body = '{"status":"ok","engine":"bergamot","protocol":1}' },
-    ["GET /languages"] = { code = 200, body =
-        '{"pairs":[{"source":"en","target":"de","installed":false}]}' },
-})
-check("companion pair not installed", provider("companion"):checkHealth("en", "de").pair_supported, false)
-reset({ ["GET /health"] = { code = 200, body = '{"status":"ok","engine":"bergamot"}' } })
-check("companion pair unknown", provider("companion"):checkHealth("en", "pl").pair_supported, nil)
-
--- Pairs folded into the one shape both providers answer with. "de" is named
--- only by a model that is not installed, and "pl" only ever as a target.
-reset({ ["GET /languages"] = { code = 200, body =
-    '{"pairs":[{"source":"en","target":"pl","installed":true},' ..
-    '{"source":"en","target":"de","installed":false}]}' } })
-languages = provider("companion"):listLanguages()
-check("companion list length", languages and #languages, 3)
-check("companion list source", languages and languages[1].code, "en")
-check("companion list no names", languages and languages[1].name, nil)
-check("companion list installed target", languages and #languages[1].targets, 1)
-check("companion list keeps the installed one", languages and languages[1].targets[1], "pl")
-check("companion list target-only language", languages and languages[2].code, "pl")
-check("companion list a target translates nothing", languages and #languages[2].targets, 0)
-check("companion list names an uninstalled target", languages and languages[3].code, "de")
-
--- Listed without the flag counts as installed, the same rule as isPairInstalled.
-reset({ ["GET /languages"] = { code = 200, body = '{"pairs":[{"source":"en","target":"pl"}]}' } })
-check("companion list unflagged pair", provider("companion"):listLanguages()[1].targets[1], "pl")
-
-reset({ ["GET /languages"] = { code = 200, body = '[{"code":"en"}]' } })
-languages, err = provider("companion"):listLanguages()
-check("companion list wrong shape", languages, nil)
-check("companion list wrong shape err", err, "bad_response")
-
-reset({})
-check("companion list unreachable",
-    select(2, provider("companion"):listLanguages()), "unreachable")
-
--- Protocol range -------------------------------------------------------------
-
-check("protocol 1", Translator.protocolMismatch(1), nil)
-check("protocol 2", Translator.protocolMismatch(2), "server_newer")
-check("protocol 0", Translator.protocolMismatch(0), "server_older")
-check("protocol none", Translator.protocolMismatch(nil), nil)
-
 -- Facade ---------------------------------------------------------------------
 
-Config.set("provider", "companion")
+Config.set("provider", "libretranslate")
 Config.set("source_lang", "en")
 Config.set("target_lang", "pl")
 
-reset({
-    ["GET /health"] = { code = 200, body = '{"status":"ok","engine":"bergamot","protocol":1}' },
-    ["POST /translate"] = { code = 200, body = '{"translation":"Szybki lis."}' },
-})
-local detail
-text, err, detail = Translator.translate("A quick fox.", "en", "pl")
+reset({ ["POST /translate"] = { code = 200, body = '{"translatedText":"Szybki lis."}' } })
+text, err = Translator.translate("A quick fox.", "en", "pl")
 check("facade text", text, "Szybki lis.")
 check("facade err", err, nil)
-check("facade handshake happened", #state.requests, 2)
-check("facade detail endpoint", detail and detail.endpoint, "http://127.0.0.1:8787")
-check("facade detail protocol", detail and detail.protocol, 1)
+-- One request, and there is nothing that could make it two: a translation is a
+-- translation, with no handshake in front of it.
+check("facade single request", #state.requests, 1)
 
--- Second call in the same session: the handshake is not repeated, but only
--- because the parent was told about the first one.
-Translator.noteResult(detail)
-reset({
-    ["GET /health"] = { code = 200, body = '{"status":"ok","engine":"bergamot","protocol":1}' },
-    ["POST /translate"] = { code = 200, body = '{"translation":"Znowu."}' },
-})
-text = Translator.translate("Again.", "en", "pl")
-check("facade second text", text, "Znowu.")
-check("facade second no handshake", #state.requests, 1)
-
--- A different endpoint is a different server, so it is checked again.
-Config.setEndpoint("companion", "http://127.0.0.1:9999")
-reset({
-    ["GET /health"] = { code = 200, body = '{"status":"ok","engine":"bergamot","protocol":4}' },
-    ["POST /translate"] = { code = 200, body = '{"translation":"nope"}' },
-})
-text, err, detail = Translator.translate("Again.", "en", "pl")
-check("facade mismatch text", text, nil)
-check("facade mismatch err", err, "bad_response")
-check("facade mismatch detail", detail and detail.protocol_mismatch, "server_newer")
-check("facade mismatch stops before translating", #state.requests, 1)
-Translator.noteResult(detail)
-reset({ ["GET /health"] = { code = 200, body = '{"status":"ok","engine":"bergamot","protocol":4}' } })
-Translator.translate("Again.", "en", "pl")
-check("facade mismatch is not remembered as ok", #state.requests, 1)
-
--- An unreachable server during the handshake is reported as such, not as a
--- protocol problem.
-Config.setEndpoint("companion", "http://127.0.0.1:8787")
 reset({})
-text, err, detail = Translator.translate("Again.", "en", "pl")
-check("facade handshake unreachable", err, "unreachable")
-check("facade handshake unreachable text", text, nil)
-check("facade handshake unreachable detail", detail, nil)
-
--- LibreTranslate has no handshake to do.
-Config.set("provider", "libretranslate")
-reset({ ["POST /translate"] = { code = 200, body = '{"translatedText":"Szybki lis."}' } })
-text, err, detail = Translator.translate("A quick fox.", "en", "pl")
-check("facade libre text", text, "Szybki lis.")
-check("facade libre err", err, nil)
-check("facade libre single request", #state.requests, 1)
-check("facade libre no detail", detail, nil)
+text, err = Translator.translate("Again.", "en", "pl")
+check("facade unreachable", err, "unreachable")
+check("facade unreachable text", text, nil)
 
 -- Text that is not valid UTF-8 must not stop the request from being built.
 reset({ ["POST /translate"] = { code = 200, body = '{"translatedText":"ok"}' } })
@@ -339,34 +209,10 @@ check("facade languages", languages and #languages, 2)
 check("facade languages err", err, nil)
 check("facade languages single request", #state.requests, 1)
 
--- The companion contract is versioned, so its list comes after the handshake,
--- and a server speaking a version this plugin cannot read is reported as that
--- rather than as an answer nobody can parse. Fresh addresses on purpose: a
--- handshake is remembered per endpoint for the session.
-Config.set("provider", "companion")
-Config.setEndpoint("companion", "http://127.0.0.1:7777")
-reset({
-    ["GET /health"] = { code = 200, body = '{"status":"ok","engine":"bergamot","protocol":4}' },
-    ["GET /languages"] = { code = 200, body = '{"pairs":[{"source":"en","target":"pl"}]}' },
-})
-languages, err, detail = Translator.languages()
-check("facade languages mismatch", languages, nil)
-check("facade languages mismatch err", err, "bad_response")
-check("facade languages mismatch detail", detail and detail.protocol_mismatch, "server_newer")
-check("facade languages stops before listing", #state.requests, 1)
-
-Config.setEndpoint("companion", "http://127.0.0.1:7778")
-reset({
-    ["GET /health"] = { code = 200, body = '{"status":"ok","engine":"bergamot","protocol":1}' },
-    ["GET /languages"] = { code = 200, body = '{"pairs":[{"source":"en","target":"pl"}]}' },
-})
+reset({})
 languages, err = Translator.languages()
-check("facade languages after handshake", languages and #languages, 2)
-check("facade languages err after handshake", err, nil)
-check("facade languages handshake first", #state.requests, 2)
-
-Config.setEndpoint("companion", "http://127.0.0.1:8787")
-Config.set("provider", "libretranslate")
+check("facade languages unreachable", languages, nil)
+check("facade languages unreachable err", err, "unreachable")
 
 -- Settings robustness --------------------------------------------------------
 
@@ -431,27 +277,7 @@ check("apostrophe does not split a word", shownFor("don't"), false)
 check("padded single word", shownFor("  village \n"), false)
 check("no selection at all", shownFor(nil), false)
 
-check("report companion full",
-    OfflineTranslate:connectionReport({
-        provider = "companion", endpoint = "http://127.0.0.1:8787",
-        engine = "bergamot", version = "0.1.0", protocol = 1,
-        source_lang = "en", target_lang = "pl", pair_supported = true,
-    }),
-    "Connected to Companion app at http://127.0.0.1:8787.\n" ..
-    "Engine: bergamot 0.1.0\n" ..
-    "Model for translating from en to pl is installed.")
-
-check("report companion no model",
-    OfflineTranslate:connectionReport({
-        provider = "companion", endpoint = "http://127.0.0.1:8787",
-        engine = "bergamot", source_lang = "en", target_lang = "de",
-        pair_supported = false,
-    }),
-    "Connected to Companion app at http://127.0.0.1:8787.\n" ..
-    "Engine: bergamot\n" ..
-    "No model installed for translating from en to de.")
-
-check("report libretranslate",
+check("report connected with a model",
     OfflineTranslate:connectionReport({
         provider = "libretranslate", endpoint = "http://127.0.0.1:5000",
         source_lang = "en", target_lang = "pl", pair_supported = true,
@@ -459,12 +285,22 @@ check("report libretranslate",
     "Connected to LibreTranslate at http://127.0.0.1:5000.\n" ..
     "Model for translating from en to pl is installed.")
 
-check("report mismatch",
+check("report connected without one",
     OfflineTranslate:connectionReport({
-        provider = "companion", endpoint = "http://127.0.0.1:8787",
-        engine = "bergamot", protocol = 4, protocol_mismatch = "server_newer",
+        provider = "libretranslate", endpoint = "http://127.0.0.1:5000",
+        source_lang = "en", target_lang = "de", pair_supported = false,
     }),
-    "The server at http://127.0.0.1:8787 speaks a newer protocol than this plugin. Update the plugin.")
+    "Connected to LibreTranslate at http://127.0.0.1:5000.\n" ..
+    "No model installed for translating from en to de.")
+
+-- A server that lists languages but not their targets cannot answer the
+-- question, and the report says nothing rather than guessing.
+check("report says nothing about an unknown pair",
+    OfflineTranslate:connectionReport({
+        provider = "libretranslate", endpoint = "http://127.0.0.1:5000",
+        source_lang = "en", target_lang = "pl",
+    }),
+    "Connected to LibreTranslate at http://127.0.0.1:5000.")
 
 Config.set("provider", "libretranslate")
 Config.setEndpoint("libretranslate", "http://127.0.0.1:5000")
@@ -521,36 +357,28 @@ Config.setLanguage("target_lang", "pl", "Polish")
 
 -- Messages -------------------------------------------------------------------
 
-local context = { endpoint = "http://127.0.0.1:8787", source_lang = "en", target_lang = "pl" }
+local context = { endpoint = "http://127.0.0.1:5001", source_lang = "en", target_lang = "pl" }
 check("message unreachable", Errors.message("unreachable", context),
-    "Cannot reach the translation server at http://127.0.0.1:8787.")
+    "Cannot reach the translation server at http://127.0.0.1:5001.")
 check("message model_missing", Errors.message("model_missing", context),
     "No model installed for translating from en to pl.")
 check("message timeout", Errors.message("timeout", context),
     "The translation server did not respond in time.")
 check("message server_error", Errors.message("server_error", context),
     "The translation server reported an error.")
-check("message loading", Errors.message("loading", context),
-    "The translation server is still loading models. Try again in a moment.")
 check("message bad_response", Errors.message("bad_response", context),
     "The translation server sent an unexpected response.")
 check("message unknown code", Errors.message(nil, nil),
     "The translation server sent an unexpected response.")
-check("message server_newer",
-    Errors.message("bad_response", { endpoint = "http://x", protocol_mismatch = "server_newer" }),
-    "The server at http://x speaks a newer protocol than this plugin. Update the plugin.")
-check("message server_older",
-    Errors.message("bad_response", { endpoint = "http://x", protocol_mismatch = "server_older" }),
-    "The server at http://x speaks an older protocol than this plugin. Update the server.")
 
 -- Every message has a Polish translation, and keeps its placeholders.
 I18n.setLanguage("pl")
 check("catalog language", I18n.getLanguage(), "pl")
-for _, code in ipairs({ "unreachable", "timeout", "model_missing", "server_error", "loading", "bad_response" }) do
+for _, code in ipairs({ "unreachable", "timeout", "model_missing", "server_error", "bad_response" }) do
     local message = Errors.message(code, context)
     check("pl message translated: " .. code, message:find("translation server") == nil, true)
     if code == "unreachable" then
-        check("pl message keeps endpoint", message:find("127.0.0.1:8787", 1, true) ~= nil, true)
+        check("pl message keeps endpoint", message:find("127.0.0.1:5001", 1, true) ~= nil, true)
     elseif code == "model_missing" then
         check("pl message keeps langs", message:find("en") ~= nil and message:find("pl") ~= nil, true)
     end
@@ -731,70 +559,54 @@ check("setting cleared", Config.get("auto_translate"), false)
 
 -- Looking for a server after an unreachable ----------------------------------
 
-local COMPANION_HEALTH = '{"status":"ok","engine":"bergamot","version":"0.1.0","protocol":1}'
-local COMPANION_NEWER = '{"status":"ok","engine":"bergamot","protocol":4}'
 local LIBRE_AT_5000 = "GET http://127.0.0.1:5000/languages"
-local COMPANION_AT_8787 = "GET http://127.0.0.1:8787/health"
 
-local function detectWith(provider_id, endpoint, responses)
+local function detectWith(endpoint, responses)
     reset(responses)
-    Config.set("provider", provider_id)
-    Config.setEndpoint(provider_id, endpoint)
+    Config.set("provider", "libretranslate")
+    Config.setEndpoint("libretranslate", endpoint)
     return Translator.detectServer()
 end
 
--- The case this exists for: a fresh install points at the companion app on
--- 8787, and what is actually running on this desktop is LibreTranslate.
-local found = detectWith("companion", "http://127.0.0.1:8787", {
+-- The case this exists for: the configured address is one digit off, and the
+-- server is sitting on the built-in one.
+local found = detectWith("http://127.0.0.1:5001", {
     [LIBRE_AT_5000] = { code = 200, body = LIBRE_LANGUAGES },
 })
-check("finds the development backend", found and found.provider, "libretranslate")
-check("finds it at its own address", found and found.endpoint, "http://127.0.0.1:5000")
+check("falls back to the built-in address", found and found.provider, "libretranslate")
+check("and reports where it found it", found and found.endpoint, "http://127.0.0.1:5000")
 
-check("nothing listening, nothing found",
-    detectWith("companion", "http://127.0.0.1:8787", {}), nil)
+check("nothing listening, nothing found", detectWith("http://127.0.0.1:5001", {}), nil)
 
--- The failed address is not probed again: it just answered with silence.
-found = detectWith("companion", "http://127.0.0.1:8787", {
-    [COMPANION_AT_8787] = { code = 200, body = COMPANION_HEALTH },
+-- The address that just failed is not probed again: it answered with silence a
+-- moment ago, and asking twice would only make the reader wait twice.
+found = detectWith("http://127.0.0.1:5000", {
+    [LIBRE_AT_5000] = { code = 200, body = LIBRE_LANGUAGES },
 })
 check("the address that just failed is skipped", found, nil)
 
--- The other direction, and the mistyped-port case in one: the configured
--- companion address is one digit off, and the app is on the default port.
-found = detectWith("companion", "http://127.0.0.1:8788", {
-    [COMPANION_AT_8787] = { code = 200, body = COMPANION_HEALTH },
+-- Something answering that is not a translation server is not a find.
+found = detectWith("http://127.0.0.1:5001", {
+    [LIBRE_AT_5000] = { code = 200, body = '{"status":"ok"}' },
 })
-check("falls back to the built-in address", found and found.provider, "companion")
-check("and reports where it found it", found and found.endpoint, "http://127.0.0.1:8787")
-
--- A server answering a protocol this plugin cannot read is still an answer.
-found = detectWith("libretranslate", "http://127.0.0.1:5000", {
-    [COMPANION_AT_8787] = { code = 200, body = COMPANION_NEWER },
-})
-check("reports a server it cannot talk to", found and found.provider, "companion")
-check("and says which side is behind", found and found.protocol_mismatch, "server_newer")
-
--- But a usable one wins, wherever it sits in the list.
-found = detectWith("companion", "http://127.0.0.1:8788", {
-    [COMPANION_AT_8787] = { code = 200, body = COMPANION_NEWER },
-    [LIBRE_AT_5000] = { code = 200, body = LIBRE_LANGUAGES },
-})
-check("a usable server beats an unusable one", found and found.provider, "libretranslate")
+check("an answer in the wrong shape is not a server", found, nil)
 
 -- Autodetection looks for a local server. An address on the network is one
 -- somebody chose on purpose, and is never probed.
-Config.setEndpoint("libretranslate", "http://192.168.1.10:5000")
-found = detectWith("companion", "http://127.0.0.1:8787", {
+found = detectWith("http://192.168.1.10:5000", {
     ["GET http://192.168.1.10:5000/languages"] = { code = 200, body = LIBRE_LANGUAGES },
 })
 check("an address off this device is not probed", found, nil)
-Config.setEndpoint("libretranslate", "http://127.0.0.1:5000")
+check("only the loopback default was tried", #state.requests, 1)
+check("and that is the address it went to", state.requests[1].url,
+    "http://127.0.0.1:5000/languages")
 
 -- Probing uses its own short timeouts, not the ones a translation gets.
-detectWith("companion", "http://127.0.0.1:8787", {})
+detectWith("http://127.0.0.1:5001", {})
 check("probe block timeout", state.requests[1].block_timeout, 1)
 check("probe total timeout", state.requests[1].total_timeout, 3)
+
+Config.setEndpoint("libretranslate", "http://127.0.0.1:5000")
 
 -- Translations kept between sessions ------------------------------------------
 
@@ -813,6 +625,10 @@ check("different target, different key",
     Cache.key("p", "e", "en", "pl", "x") ~= Cache.key("p", "e", "en", "de", "x"), true)
 check("different endpoint, different key",
     Cache.key("p", "e1", "en", "pl", "x") ~= Cache.key("p", "e2", "en", "pl", "x"), true)
+-- One provider ships today, but the key keeps room for a second contract, the
+-- same way the registry and the settings do.
+check("different provider, different key",
+    Cache.key("p1", "e", "en", "pl", "x") ~= Cache.key("p2", "e", "en", "pl", "x"), true)
 
 check("nothing remembered yet", Translator.cached("to wander", "en", "pl"), nil)
 Translator.remember("to wander", "en", "pl", "wędrować")
@@ -822,10 +638,7 @@ check("other language pair is a different question",
     Translator.cached("to wander", "en", "de"), nil)
 check("one entry", Cache.count(), 1)
 
--- Switching provider or address must not serve what another server said.
-Config.set("provider", "companion")
-check("another provider does not see it", Translator.cached("to wander", "en", "pl"), nil)
-Config.set("provider", "libretranslate")
+-- Pointing the plugin somewhere else must not serve what the last server said.
 Config.setEndpoint("libretranslate", "http://127.0.0.1:5001")
 check("another address does not see it", Translator.cached("to wander", "en", "pl"), nil)
 Config.setEndpoint("libretranslate", "http://127.0.0.1:5000")
@@ -854,37 +667,6 @@ Cache.flush()
 check("flushing again writes nothing", state.flushes, 1)
 check("what was written is what is held",
     state.files[cache_file].entries ~= nil, true)
-
--- A server that came back with a different engine invalidates what the old one
--- produced - and only that server's.
-Config.set("provider", "companion")
-Config.setEndpoint("companion", "http://127.0.0.1:8787")
-Translator.remember("mist", "en", "pl", "mgła (bergamot)")
-Translator.noteResult({
-    provider = "companion", endpoint = "http://127.0.0.1:8787",
-    engine = "bergamot", version = "0.1.0", protocol = 1,
-})
-check("first engine report keeps entries", Translator.cached("mist", "en", "pl"), "mgła (bergamot)")
-Translator.noteResult({
-    provider = "companion", endpoint = "http://127.0.0.1:8787",
-    engine = "bergamot", version = "0.1.0", protocol = 1,
-})
-check("same engine again keeps entries", Translator.cached("mist", "en", "pl"), "mgła (bergamot)")
-Translator.noteResult({
-    provider = "companion", endpoint = "http://127.0.0.1:8787",
-    engine = "bergamot", version = "0.2.0", protocol = 1,
-})
-check("a new engine drops what the old one said", Translator.cached("mist", "en", "pl"), nil)
-Config.set("provider", "libretranslate")
-check("and leaves the other provider alone", Translator.cached("to wander", "en", "pl"), "wędrować")
-
--- LibreTranslate names no engine; treating that as "changed" would empty the
--- cache on every run.
-Translator.noteResult({
-    provider = "libretranslate", endpoint = "http://127.0.0.1:5000",
-})
-check("a provider with no engine drops nothing",
-    Translator.cached("to wander", "en", "pl"), "wędrować")
 
 -- Least recently used, not oldest: reading an entry has to save it.
 Cache.clear()
@@ -936,7 +718,6 @@ check("and can read it back",
 local good_key = ReloadedCache.key("p", "e", "en", "pl", "good")
 state.files[cache_file] = {
     clock = 5,
-    engines = {},
     entries = {
         [good_key] = { text = "dobre", used = 1 },
         ["half written"] = { used = 2 },

@@ -52,9 +52,9 @@ runs LibreTranslate in Docker on the same address and API.
 
 ### Other servers
 
-Anything that speaks either the LibreTranslate API or the `companion` contract
-defined by this project will do. Which one is in use is a setting, and each
-keeps its own address.
+Anything that speaks the LibreTranslate API will do - `POST /translate` and
+`GET /languages` are all this plugin asks for. The address is a setting, and any
+loopback address is fine.
 
 ## Install
 

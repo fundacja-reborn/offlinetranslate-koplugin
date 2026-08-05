@@ -71,10 +71,10 @@ listing all run inside `Trapper:dismissableRunInSubprocess`.
 has to be able to abandon the wait. On an e-reader a frozen UI is
 indistinguishable from a crashed device.
 
-**Cost.** The call runs in a fork, so anything it learns dies with it. Whatever
-the parent process needs - a completed handshake, a translation to cache - comes
-back as a return value and is applied on this side. That is the reason for the
-`detail` return value and for `Translator.noteResult`.
+**Cost.** The call runs in a fork, so anything it learns dies with it. Nothing
+below the UI keeps state between calls, and anything the parent needs - a
+translation to put in the cache, a server to remember - comes back as a return
+value and is applied on this side.
 
 ## 6. The result goes in a bubble, and falls back to a modal
 
@@ -147,15 +147,17 @@ deleting the directory and copying a new one in.
 **And a missing settings file is never a reason for anything not to work.** Every
 setting has a working default, and an unreadable file degrades to defaults.
 
-## 11. The translation cache is keyed by server, and invalidated by engine
+## 11. The translation cache is keyed by server, and cleared by hand
 
 **Decision.** The key is provider, endpoint, language pair and normalized text.
-The engine reported by a server is **not** in the key; instead, a server that
-comes back reporting a different engine drops that server's entries.
+Two selections that differ only in where the line broke are one entry.
 
-**Why not in the key.** The engine is only known after a handshake, and a cache
-lookup has to happen before any network call - otherwise a remembered phrase
-would still cost a round trip and a waiting widget on an e-ink screen.
+**What that covers, and what it does not.** Being pointed at a different server,
+or asked for a different pair, gives different answers - the key handles both. A
+server that quietly upgrades its models underneath does not, and cannot: the
+LibreTranslate API reports nothing that identifies the model, so there is
+nothing to compare against. "Clear remembered translations" in the menu is the
+answer, and it is one tap.
 
 **Two limits, not one:** 5000 entries and 2 MB. Entries alone is the wrong
 measure when someone translates long sentences - 5000 of those is a file too
@@ -190,8 +192,8 @@ none.
 
 **Decision.** A provider is handed an endpoint and its timeouts, and returns
 either a value or one of a fixed set of error codes: `unreachable`, `timeout`,
-`model_missing`, `bad_response`, `server_error`, `loading`. It never reads the
-settings and never raises.
+`model_missing`, `bad_response`, `server_error`. It never reads the settings and
+never raises.
 
 **Why.** The set of error codes is a contract, because the UI has to be able to
 say each one in a sentence a reader understands. Adding a code is a deliberate
@@ -201,11 +203,34 @@ act, not a side effect of a new provider.
 address nobody has chosen, which is what makes it possible to go looking for a
 server.
 
-## 14. The plugin goes looking for a server, but only after a failure
+## 14. One provider, and the layer around it stays anyway
+
+**Decision.** The only implementation is the LibreTranslate API. A second
+contract was designed, implemented and carried for a while - a companion app
+this project was going to write, with its own JSON shapes and a protocol version
+negotiated on connect. It was deleted before the first release. The registry,
+the provider id in the settings and the id in every cache key stayed.
+
+**Why it went.** The app that contract was written for turned out to already
+exist, written by somebody else, and to speak the LibreTranslate API. A contract
+with no implementation is not an abstraction, it is a second code path that
+every future change has to be correct in, tested against, and reasoned about -
+paid for permanently against a benefit nobody had asked for.
+
+**What went with it.** The protocol handshake, the `loading` error code, and
+cache invalidation keyed on the engine a server reports - the LibreTranslate API
+reports no engine, so that mechanism had nothing left to fire on. Clearing the
+cache by hand is the honest replacement, and it is one tap.
+
+**Why the layer stayed.** Deleting the seam as well would save a few dozen lines
+now and cost a rewrite the first time some other local server speaks something
+else. As it stands, a second provider is a file and an id.
+
+## 15. The plugin goes looking for a server, but only after a failure
 
 **Decision.** When a call cannot reach its server, the plugin probes loopback
-addresses - each provider's configured address and its built-in default - and
-offers what it finds.
+addresses - the configured one and the built-in default - and offers what it
+finds.
 
 **Why only then.** No scanning at startup, none in the background, and nothing
 off the device. An address on the network is one somebody chose on purpose, and
@@ -215,7 +240,7 @@ probing it would mean reaching outside without being asked.
 server is running and the plugin cannot see it, and "cannot reach the server"
 is a useless thing to say when the server is listening two ports away.
 
-## 15. No dependencies, and no binaries
+## 16. No dependencies, and no binaries
 
 **Decision.** Only what KOReader already ships: `socket.http`, `ltn12`,
 `rapidjson`, its widgets. Pure Lua, no build step, no compiled parts.
@@ -224,7 +249,7 @@ is a useless thing to say when the server is listening two ports away.
 keep working across KOReader releases and firmware updates on hardware nobody
 can test on.
 
-## 16. Tests live in the repository, without a framework
+## 17. Tests live in the repository, without a framework
 
 **Decision.** `test/run.lua` plus stubs of the KOReader modules the plugin
 touches. No framework, no dependencies; any Lua interpreter runs it in about a
@@ -238,7 +263,7 @@ checked by hand instead.
 **Cost.** The stubs have to be kept honest against KOReader's real API. A stub
 that quietly drifts turns a green run into a lie.
 
-## 17. AGPL-3.0-or-later
+## 18. AGPL-3.0-or-later
 
 **Decision.** The same licence as KOReader, which is what code loaded into its
 process has to be. `LICENSE` stays the canonical AGPL text, byte for byte, with
