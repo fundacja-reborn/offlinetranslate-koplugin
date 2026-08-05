@@ -107,6 +107,60 @@ function Companion:checkHealth(source_lang, target_lang)
     return info
 end
 
+--- What this server can translate, in the shape every provider returns.
+--
+-- The contract lists pairs where the other one lists languages, so this folds
+-- them: one entry per language named anywhere, carrying the targets it can be
+-- translated into. A language that only ever appears as a target gets an entry
+-- with no targets of its own, which is exactly what keeps it out of the list of
+-- sources. Names are not part of this contract, so the picker falls back to
+-- showing the code.
+--
+-- @treturn table|nil `{{code, name, targets}, …}`
+-- @treturn string|nil normalized error code
+function Companion:listLanguages()
+    local response, err = Http.requestJson{
+        url = Http.join(self.endpoint, "/languages"),
+        block_timeout = self.block_timeout,
+        total_timeout = self.total_timeout,
+    }
+    if not response then
+        return nil, err
+    end
+    if response.code ~= 200 then
+        return nil, Http.errorForStatus(response.code)
+    end
+    local pairs_list = type(response.json) == "table" and response.json.pairs
+    if type(pairs_list) ~= "table" then
+        return nil, "bad_response"
+    end
+
+    -- Built as plain values rather than passed on as decoded, for the same
+    -- reason `checkHealth` copies its fields out: this travels back from a
+    -- subprocess through LuaJIT's serializer.
+    local list, seen = {}, {}
+    local function entryFor(code)
+        if not seen[code] then
+            seen[code] = { code = code, targets = {} }
+            list[#list + 1] = seen[code]
+        end
+        return seen[code]
+    end
+    for _, pair in ipairs(pairs_list) do
+        if type(pair) == "table" and type(pair.source) == "string"
+                and type(pair.target) == "string" then
+            local source = entryFor(pair.source)
+            entryFor(pair.target)
+            -- Same rule as `isPairInstalled`: the flag describes a model that
+            -- can be fetched, and offering one would end in `model_missing`.
+            if pair.installed ~= false then
+                source.targets[#source.targets + 1] = pair.target
+            end
+        end
+    end
+    return list
+end
+
 --- Whether the server has a model for a pair.
 -- @treturn boolean|nil nil when `/languages` could not be read - unknown is not
 -- the same answer as no, and a server that answered `/health` is working

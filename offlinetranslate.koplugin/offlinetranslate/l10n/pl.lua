@@ -15,6 +15,13 @@ return {
         "Tłumaczy zaznaczenia wielowyrazowe lokalnym serwerem NMT i pokazuje wynik w dymku nad zaznaczeniem.",
 
     -- Settings menu
+    ["Translate from: %1"] = "Tłumacz z: %1",
+    ["Translate into: %1"] = "Tłumacz na: %1",
+    ["Loading languages…"] = "Wczytywanie języków…",
+    ["The translation server has no models installed."] =
+        "Serwer tłumaczeń nie ma zainstalowanego żadnego modelu.",
+    ["This server cannot translate anything from %1."] =
+        "Ten serwer nie potrafi tłumaczyć z języka %1 na żaden inny.",
     ["Provider: %1"] = "Dostawca: %1",
     ["Companion app"] = "Aplikacja towarzysząca",
     ["Server address"] = "Adres serwera",

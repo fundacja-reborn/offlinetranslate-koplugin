@@ -133,6 +133,33 @@ check("libre pair unknown targets", provider("libretranslate"):checkHealth("en",
 reset({ ["GET /languages"] = { code = 200, body = LIBRE_LANGUAGES } })
 check("libre health without pair", provider("libretranslate"):checkHealth().pair_supported, nil)
 
+-- The same endpoint, read as the list the pickers are built from.
+
+reset({ ["GET /languages"] = { code = 200, body = LIBRE_LANGUAGES } })
+local languages
+languages, err = provider("libretranslate"):listLanguages()
+check("libre list length", languages and #languages, 2)
+check("libre list code", languages and languages[1].code, "en")
+check("libre list name", languages and languages[1].name, "English")
+check("libre list targets", languages and #languages[1].targets, 2)
+check("libre list target code", languages and languages[1].targets[2], "pl")
+check("libre list err", err, nil)
+
+-- A server from before targets were reported: unknown has to stay unknown, or
+-- the picker would narrow the targets down to none.
+reset({ ["GET /languages"] = { code = 200, body = '[{"code":"en","name":"English"}]' } })
+check("libre list without targets",
+    provider("libretranslate"):listLanguages()[1].targets, nil)
+
+reset({ ["GET /languages"] = { code = 200, body = '{"status":"ok"}' } })
+languages, err = provider("libretranslate"):listLanguages()
+check("libre list wrong shape", languages, nil)
+check("libre list wrong shape err", err, "bad_response")
+
+reset({})
+check("libre list unreachable",
+    select(2, provider("libretranslate"):listLanguages()), "unreachable")
+
 -- Companion ------------------------------------------------------------------
 
 reset({ ["POST /translate"] = { code = 200, body = '{"translation":"Szybki lis.","ms":18}' } })
@@ -182,6 +209,34 @@ reset({
 check("companion pair not installed", provider("companion"):checkHealth("en", "de").pair_supported, false)
 reset({ ["GET /health"] = { code = 200, body = '{"status":"ok","engine":"bergamot"}' } })
 check("companion pair unknown", provider("companion"):checkHealth("en", "pl").pair_supported, nil)
+
+-- Pairs folded into the one shape both providers answer with. "de" is named
+-- only by a model that is not installed, and "pl" only ever as a target.
+reset({ ["GET /languages"] = { code = 200, body =
+    '{"pairs":[{"source":"en","target":"pl","installed":true},' ..
+    '{"source":"en","target":"de","installed":false}]}' } })
+languages = provider("companion"):listLanguages()
+check("companion list length", languages and #languages, 3)
+check("companion list source", languages and languages[1].code, "en")
+check("companion list no names", languages and languages[1].name, nil)
+check("companion list installed target", languages and #languages[1].targets, 1)
+check("companion list keeps the installed one", languages and languages[1].targets[1], "pl")
+check("companion list target-only language", languages and languages[2].code, "pl")
+check("companion list a target translates nothing", languages and #languages[2].targets, 0)
+check("companion list names an uninstalled target", languages and languages[3].code, "de")
+
+-- Listed without the flag counts as installed, the same rule as isPairInstalled.
+reset({ ["GET /languages"] = { code = 200, body = '{"pairs":[{"source":"en","target":"pl"}]}' } })
+check("companion list unflagged pair", provider("companion"):listLanguages()[1].targets[1], "pl")
+
+reset({ ["GET /languages"] = { code = 200, body = '[{"code":"en"}]' } })
+languages, err = provider("companion"):listLanguages()
+check("companion list wrong shape", languages, nil)
+check("companion list wrong shape err", err, "bad_response")
+
+reset({})
+check("companion list unreachable",
+    select(2, provider("companion"):listLanguages()), "unreachable")
 
 -- Protocol range -------------------------------------------------------------
 
@@ -275,6 +330,43 @@ reset({})
 info, err = Translator.testConnection()
 check("test unreachable info", info, nil)
 check("test unreachable err", err, "unreachable")
+
+-- The list the pickers are built from -----------------------------------------
+
+reset({ ["GET /languages"] = { code = 200, body = LIBRE_LANGUAGES } })
+languages, err = Translator.languages()
+check("facade languages", languages and #languages, 2)
+check("facade languages err", err, nil)
+check("facade languages single request", #state.requests, 1)
+
+-- The companion contract is versioned, so its list comes after the handshake,
+-- and a server speaking a version this plugin cannot read is reported as that
+-- rather than as an answer nobody can parse. Fresh addresses on purpose: a
+-- handshake is remembered per endpoint for the session.
+Config.set("provider", "companion")
+Config.setEndpoint("companion", "http://127.0.0.1:7777")
+reset({
+    ["GET /health"] = { code = 200, body = '{"status":"ok","engine":"bergamot","protocol":4}' },
+    ["GET /languages"] = { code = 200, body = '{"pairs":[{"source":"en","target":"pl"}]}' },
+})
+languages, err, detail = Translator.languages()
+check("facade languages mismatch", languages, nil)
+check("facade languages mismatch err", err, "bad_response")
+check("facade languages mismatch detail", detail and detail.protocol_mismatch, "server_newer")
+check("facade languages stops before listing", #state.requests, 1)
+
+Config.setEndpoint("companion", "http://127.0.0.1:7778")
+reset({
+    ["GET /health"] = { code = 200, body = '{"status":"ok","engine":"bergamot","protocol":1}' },
+    ["GET /languages"] = { code = 200, body = '{"pairs":[{"source":"en","target":"pl"}]}' },
+})
+languages, err = Translator.languages()
+check("facade languages after handshake", languages and #languages, 2)
+check("facade languages err after handshake", err, nil)
+check("facade languages handshake first", #state.requests, 2)
+
+Config.setEndpoint("companion", "http://127.0.0.1:8787")
+Config.set("provider", "libretranslate")
 
 -- Settings robustness --------------------------------------------------------
 
@@ -376,6 +468,56 @@ check("report mismatch",
 
 Config.set("provider", "libretranslate")
 Config.setEndpoint("libretranslate", "http://127.0.0.1:5000")
+
+-- Which languages a picker offers ---------------------------------------------
+
+local function choiceCodes(list, setting, source_lang)
+    local codes = {}
+    for _, choice in ipairs(OfflineTranslate.languageChoices(list, setting, source_lang)) do
+        codes[#codes + 1] = choice.code
+    end
+    return table.concat(codes, " ")
+end
+
+-- One model installed, en to pl: pl is a language this server knows and cannot
+-- translate anything from, so it is a target and never a source.
+local one_model = {
+    { code = "en", name = "English", targets = { "pl" } },
+    { code = "pl", name = "Polish", targets = {} },
+}
+check("source list drops what translates nothing", choiceCodes(one_model, "source_lang"), "en")
+check("targets narrowed to what the source reaches",
+    choiceCodes(one_model, "target_lang", "en"), "pl")
+check("a source that reaches nothing offers nothing",
+    choiceCodes(one_model, "target_lang", "pl"), "")
+
+-- A server that does not report targets narrows nothing: unknown is not the
+-- same answer as none, and hiding every language would be the worse mistake.
+local no_targets = { { code = "en", name = "English" }, { code = "pl", name = "Polish" } }
+check("sources with no targets reported", choiceCodes(no_targets, "source_lang"), "en pl")
+check("targets with none reported", choiceCodes(no_targets, "target_lang", "en"), "en pl")
+
+-- Same when the configured source is not one this server has at all.
+check("targets for a source the server does not know",
+    choiceCodes(one_model, "target_lang", "de"), "en pl")
+
+check("name carried through for the label",
+    OfflineTranslate.languageChoices(one_model, "source_lang")[1].name, "English")
+check("nothing to offer at all", choiceCodes({}, "source_lang"), "")
+
+-- Picking a language stores the code the providers are given, and the name only
+-- to show. The name belongs to the code, not to the setting: a settings file
+-- edited by hand must not make one language wear another one's name.
+Config.setLanguage("source_lang", "de", "German")
+check("picked code stored", Config.get("source_lang"), "de")
+check("picked name remembered", Config.getLanguageName("de"), "German")
+check("other codes unaffected", Config.getLanguageName("fr"), nil)
+Config.set("source_lang", "fr") -- what a hand-edited file looks like
+check("a code nobody named has no name", Config.getLanguageName("fr"), nil)
+Config.setLanguage("target_lang", "de", nil) -- a server that reports no names
+check("a nameless pick keeps the name it had", Config.getLanguageName("de"), "German")
+Config.setLanguage("source_lang", "en", "English")
+Config.setLanguage("target_lang", "pl", "Polish")
 
 -- Messages -------------------------------------------------------------------
 

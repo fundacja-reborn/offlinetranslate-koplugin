@@ -191,6 +191,37 @@ function Translator.translate(text, source_lang, target_lang)
     return translated, translate_err, detail
 end
 
+--- What the configured server can translate, for the language pickers.
+--
+-- The list comes from the server rather than from a table in the plugin because
+-- it describes one installation, not an API: the app a reader runs downloads
+-- language packs one at a time, so a built-in list would offer languages that
+-- device does not have and the mistake would only surface later, as a failed
+-- translation.
+--
+-- @treturn table|nil `{{code, name, targets}, …}`; `targets` is nil for a
+-- server that does not report them
+-- @treturn string|nil normalized error code
+-- @treturn table|nil detail to pass to `Translator.noteResult`
+function Translator.languages()
+    local provider = currentProvider()
+    if not provider then
+        return nil, "unreachable"
+    end
+
+    -- Handshake first, like every other call that talks to a provider: a server
+    -- whose contract this plugin cannot read should say so, rather than have
+    -- its answer come back as an unexplained "unexpected response". It costs a
+    -- round trip once per session, not once per menu.
+    local err, detail = handshake(provider)
+    if err then
+        return nil, err, detail
+    end
+
+    local list, list_err = provider:listLanguages()
+    return list, list_err, detail
+end
+
 --- Asks the configured server what it is - the "Test connection" menu item.
 --
 -- @treturn table|nil `{provider, endpoint, source_lang, target_lang, engine,
