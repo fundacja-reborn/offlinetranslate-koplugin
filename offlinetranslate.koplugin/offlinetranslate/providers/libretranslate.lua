@@ -64,18 +64,10 @@ function LibreTranslate:translate(text, source_lang, target_lang)
     return nil, Http.errorForStatus(response.code)
 end
 
---- Reads `/languages`, which doubles as this server's sign of life.
---
--- No engine is reported: LibreTranslate does not name the one behind it
--- (Argos/CTranslate2), and inventing a name here would put a made-up line in
--- front of the user.
---
--- @string[opt] source_lang together with target_lang, asks whether that pair
--- can be translated
--- @string[opt] target_lang
--- @treturn table|nil `{pair_supported}`
+--- Reads and validates `/languages`.
+-- @treturn table|nil decoded list, as the server sent it
 -- @treturn string|nil normalized error code
-function LibreTranslate:checkHealth(source_lang, target_lang)
+function LibreTranslate:fetchLanguages()
     local response, err = Http.requestJson{
         url = Http.join(self.endpoint, "/languages"),
         block_timeout = self.block_timeout,
@@ -96,12 +88,77 @@ function LibreTranslate:checkHealth(source_lang, target_lang)
             or type(languages[1].code) ~= "string" then
         return nil, "bad_response"
     end
+    return languages
+end
+
+--- Reads `/languages`, which doubles as this server's sign of life.
+--
+-- No engine is reported: LibreTranslate does not name the one behind it
+-- (Argos/CTranslate2), and inventing a name here would put a made-up line in
+-- front of the user.
+--
+-- @string[opt] source_lang together with target_lang, asks whether that pair
+-- can be translated
+-- @string[opt] target_lang
+-- @treturn table|nil `{pair_supported}`
+-- @treturn string|nil normalized error code
+function LibreTranslate:checkHealth(source_lang, target_lang)
+    local languages, err = self:fetchLanguages()
+    if not languages then
+        return nil, err
+    end
 
     local info = {}
     if source_lang and target_lang then
         info.pair_supported = self.findPair(languages, source_lang, target_lang)
     end
     return info
+end
+
+--- Copies out the target codes of one language.
+--
+-- Nil stays nil: a server that does not report targets is not a server with
+-- none, and the difference decides whether the picker narrows anything.
+--
+-- @treturn table|nil list of language codes
+local function targetsOf(targets)
+    if type(targets) ~= "table" then
+        return nil
+    end
+    local codes = {}
+    for _, code in ipairs(targets) do
+        if type(code) == "string" then
+            codes[#codes + 1] = code
+        end
+    end
+    return codes
+end
+
+--- What this server can translate.
+--
+-- Plain values only, built into a fresh table rather than handed on as decoded:
+-- the result travels back from a subprocess through LuaJIT's serializer, which
+-- has no way to carry what rapidjson leaves in a decoded structure.
+--
+-- @treturn table|nil `{{code, name, targets}, …}`, where `targets` is nil when
+-- the server does not report them - versions before 1.3 do not
+-- @treturn string|nil normalized error code
+function LibreTranslate:listLanguages()
+    local languages, err = self:fetchLanguages()
+    if not languages then
+        return nil, err
+    end
+    local list = {}
+    for _, language in ipairs(languages) do
+        if type(language) == "table" and type(language.code) == "string" then
+            list[#list + 1] = {
+                code = language.code,
+                name = type(language.name) == "string" and language.name or nil,
+                targets = targetsOf(language.targets),
+            }
+        end
+    end
+    return list
 end
 
 --- Looks a pair up in a decoded `/languages` list.

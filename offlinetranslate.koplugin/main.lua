@@ -68,6 +68,35 @@ local function selectionLength(text)
     return #util.splitToChars(text)
 end
 
+--- How a language is written wherever the reader sees one: the name the server
+-- gave it, with the code the plugin actually works with. Not translated - the
+-- names come from the server, and a catalog of them here would be a second
+-- source of truth that goes stale. Same shape KOReader's own translator uses.
+local function languageLabel(code, name)
+    if name and name ~= "" then
+        return T("%1 (%2)", name, code)
+    end
+    return code
+end
+
+--- How a configured language reads, using whatever name a server has given it.
+-- @string setting `source_lang` or `target_lang`
+local function configuredLanguageLabel(setting)
+    local code = Config.get(setting)
+    return languageLabel(code, Config.getLanguageName(code))
+end
+
+--- Text of a language menu item, which is also the title of the picker it
+-- opens: one sentence, so the picker says which of the two is being changed.
+-- @string setting `source_lang` or `target_lang`
+local function languageMenuText(setting)
+    local label = configuredLanguageLabel(setting)
+    if setting == "source_lang" then
+        return T(_("Translate from: %1"), label)
+    end
+    return T(_("Translate into: %1"), label)
+end
+
 --- Names of what a finished multi-word selection does, in menu order. The
 -- stored setting is a boolean; these are what the reader sees.
 local function selectionActionName(auto)
@@ -376,6 +405,171 @@ function OfflineTranslate:showFailure(opts)
     })
 end
 
+--- Rows for a language picker: what the server offers, narrowed to what can be
+-- picked without producing a pair it cannot translate.
+--
+-- A source has to be a language something can be translated *from*, and a
+-- target has to be one the configured source reaches. A server that reports no
+-- targets at all (LibreTranslate before 1.3) narrows nothing: unknown is not
+-- the same answer as none, and hiding every language would be a worse mistake
+-- than offering one pair too many.
+--
+-- @tparam table languages normalized list from the provider
+-- @string setting `source_lang` or `target_lang`
+-- @string source_lang the configured source, which is what narrows the targets
+-- @treturn table list of `{code, name}`, in the order the server sent them
+function OfflineTranslate.languageChoices(languages, setting, source_lang)
+    local reachable
+    if setting == "target_lang" then
+        for _, language in ipairs(languages) do
+            if language.code == source_lang and language.targets then
+                reachable = {}
+                for _, code in ipairs(language.targets) do
+                    reachable[code] = true
+                end
+                break
+            end
+        end
+    end
+
+    local choices = {}
+    for _, language in ipairs(languages) do
+        local keep
+        if setting == "target_lang" then
+            -- No list to narrow by means the source is not one this server
+            -- knows, or it does not report targets. Either way, guessing which
+            -- targets are gone is not something this side can do.
+            keep = reachable == nil or reachable[language.code] == true
+        else
+            keep = language.targets == nil or #language.targets > 0
+        end
+        if keep then
+            choices[#choices + 1] = { code = language.code, name = language.name }
+        end
+    end
+    return choices
+end
+
+--- Lets the reader pick one of the two languages, out of what the server says
+-- it can do.
+--
+-- The list is fetched every time instead of being kept for the session: a
+-- reader who opens this, does not find their language, downloads it in the
+-- translation app and comes back has to see it appear. That is the whole reason
+-- the list comes from the server rather than from a table in here.
+--
+-- Runs through Trapper like every other call, so a server that is not answering
+-- cannot freeze the reader, and this is also the first place someone with
+-- nothing configured lands - which is why a failure here can offer to go
+-- looking for a server.
+--
+-- @string setting `source_lang` or `target_lang`
+-- @tparam table touchmenu_instance menu to refresh once something is picked
+-- @bool[opt] retried true when this run follows a server the plugin found
+-- itself, so it does not go looking for another one
+function OfflineTranslate:chooseLanguage(setting, touchmenu_instance, retried)
+    local Trapper = require("ui/trapper")
+    Trapper:wrap(function()
+        local completed, languages, err, detail = Trapper:dismissableRunInSubprocess(function()
+            return Translator.languages()
+        end, _("Loading languages…"))
+        if not completed then
+            return -- dismissed: the reader knows what they gave up on
+        end
+        -- The fetch ran in a forked child, so the parent is told separately
+        -- what it found out about the server.
+        Translator.noteResult(detail)
+
+        if not languages then
+            self:showFailure({
+                err = err,
+                detail = detail,
+                retry = not retried and function()
+                    self:chooseLanguage(setting, touchmenu_instance, true)
+                end or nil,
+            })
+            return
+        end
+        self:showLanguagePicker(setting, languages, touchmenu_instance)
+    end)
+end
+
+--- The picker itself: one row per language, the current one in bold.
+--
+-- A Menu rather than a submenu of the settings menu, because the rows are not
+-- known until the server has answered - and `sub_item_table_func` is called
+-- while the menu is opening, which is no place for a network call. `ui/widget/
+-- menu` is required here rather than at the top of the file for the same reason
+-- Trapper is: it belongs to KOReader, so its search path stays valid, and a
+-- reader who never opens this never loads it.
+--
+-- @string setting `source_lang` or `target_lang`
+-- @tparam table languages normalized list from the provider
+-- @tparam table touchmenu_instance menu to refresh once something is picked
+function OfflineTranslate:showLanguagePicker(setting, languages, touchmenu_instance)
+    local choices = OfflineTranslate.languageChoices(
+        languages, setting, Config.get("source_lang"))
+    if #choices == 0 then
+        UIManager:show(InfoMessage:new{
+            -- Both are reachable, and they call for different things: a server
+            -- with no models at all needs one downloading, while a source that
+            -- reaches nothing is a working server pointed the wrong way.
+            text = setting == "target_lang"
+                and T(_("This server cannot translate anything from %1."),
+                    configuredLanguageLabel("source_lang"))
+                or _("The translation server has no models installed."),
+            icon = "notice-warning",
+        })
+        return
+    end
+
+    local current = Config.get(setting)
+    local picked = false
+    local items = {}
+    for i, choice in ipairs(choices) do
+        items[i] = {
+            text = languageLabel(choice.code, choice.name),
+            callback = function()
+                Config.setLanguage(setting, choice.code, choice.name)
+                picked = true
+            end,
+        }
+        if choice.code == current then
+            -- Menu shows this one in bold and opens on its page, so a list of
+            -- fifty languages still starts at the one that is set.
+            items.current = i
+        end
+    end
+
+    local Menu = require("ui/widget/menu")
+    local CenterContainer = require("ui/widget/container/centercontainer")
+    local Screen = require("device").screen
+    local menu = Menu:new{
+        title = languageMenuText(setting),
+        item_table = items,
+        is_borderless = true,
+        is_popout = false,
+        single_line = true,
+    }
+    local container = CenterContainer:new{
+        dimen = Screen:getSize(),
+        covers_fullscreen = true, -- hint for UIManager:_repaint()
+        menu,
+    }
+    menu.show_parent = container
+    menu.close_callback = function()
+        UIManager:close(container)
+        -- The item that opened this still shows the language it had. Done after
+        -- the picker is closed, and only when something was picked: doing it in
+        -- the row's callback would repaint the menu underneath, and doing it
+        -- unconditionally would cost a refresh for backing out.
+        if picked and touchmenu_instance then
+            touchmenu_instance:updateItems()
+        end
+    end
+    UIManager:show(container)
+end
+
 --- Shows a finished translation: in a bubble when there is room for one next to
 -- the selection, in a modal when there is not.
 --
@@ -476,6 +670,28 @@ function OfflineTranslate:addToMainMenu(menu_items)
         sorting_hint = "more_tools",
         text = _("Offline translate"),
         sub_item_table = {
+            -- The pair comes first: it is what a reader changes, while the
+            -- provider and its address are plumbing that autodetection usually
+            -- settles on its own.
+            {
+                text_func = function()
+                    return languageMenuText("source_lang")
+                end,
+                keep_menu_open = true,
+                callback = function(touchmenu_instance)
+                    self:chooseLanguage("source_lang", touchmenu_instance)
+                end,
+            },
+            {
+                text_func = function()
+                    return languageMenuText("target_lang")
+                end,
+                keep_menu_open = true,
+                callback = function(touchmenu_instance)
+                    self:chooseLanguage("target_lang", touchmenu_instance)
+                end,
+                separator = true,
+            },
             {
                 text_func = function()
                     return T(_("Provider: %1"), providerName(Config.getProvider()))

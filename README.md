@@ -6,8 +6,9 @@ bubble anchored to the selection.
 
 No cloud service, no account, no text leaving the device.
 
-> **Status: early development.** The repository currently holds the project
-> skeleton and tooling. There is no usable release yet.
+> **Status: pre-release.** The plugin works end to end and is being used daily,
+> but it has not been tagged or packaged yet, and nothing about it is promised
+> to stay put until it is.
 
 ## What it does, and what it deliberately does not
 
@@ -37,9 +38,9 @@ serve them over a local HTTP API:
 2. Open it and download the language packs you need.
 3. In its settings, under **Advanced**, enable the HTTP server. It listens on
    `127.0.0.1:5000` and stays bound to loopback unless you tell it otherwise.
-4. In KOReader: **Tools → Offline translate**. The default provider already
-   points at that address; if anything is off, "Test connection" says so, and a
-   failed translation offers to find the server for you.
+4. In KOReader: **Tools → Offline translate**, and set the two languages. The
+   default provider already points at that address; if anything is off, "Test
+   connection" says so, and a failed call offers to find the server for you.
 
 ### On a desktop, for development
 
@@ -71,14 +72,16 @@ so edits are picked up on the next restart.
 
 Everything has a working default, and the plugin runs without a configuration
 file. Settings live in KOReader's settings directory, so they survive plugin
-updates, and are edited from **Tools → Offline translate**: which provider to
-use and where it listens, what a multi-word selection does, a connection test,
-and the translation cache.
+updates, and are all edited from **Tools → Offline translate**: the language
+pair, which provider to use and where it listens, what a multi-word selection
+does, a connection test, and the translation cache.
 
-The language pair is still read from the settings file rather than the menu
-(`offlinetranslate.lua`, `source_lang` and `target_lang`, English to Polish by
-default). Choosing it from the menu, out of what the server reports as
-available, is the next thing to land.
+The two language items list what the server itself reports it can do, asked
+fresh each time they are opened. That is deliberate: language packs are
+downloaded one at a time, so a list built into the plugin would offer languages
+your device does not have, and the mistake would only show up later as a failed
+translation. Download a pack in the translation app, reopen the item, and it is
+there. Targets are narrowed to what the chosen source language can reach.
 
 ## Language
 

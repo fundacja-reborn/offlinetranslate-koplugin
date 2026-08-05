@@ -85,6 +85,39 @@ function Config.set(key, value)
     store():saveSetting(key, value):flush()
 end
 
+--- Stores a language the reader picked from what a server offers.
+--
+-- The name is kept so the menu can say "Polish (pl)" instead of "pl" without
+-- asking a server that may not be running - and it is kept in a map from code
+-- to name rather than beside each setting, so a name can never end up shown
+-- against a different code than the one it belongs to. A settings file edited
+-- by hand is the case that makes the difference: an unknown code then reads as
+-- itself, instead of wearing the previous language's name.
+--
+-- Names are only ever shown. Nothing reads one back to decide anything, so a
+-- server that reports none costs a nicer label and nothing else.
+--
+-- @string key `source_lang` or `target_lang`
+-- @string code language code, which is what the providers are given
+-- @string[opt] name what the server calls it
+function Config.setLanguage(key, code, name)
+    Config.set(key, code)
+    if not name or name == "" then
+        return
+    end
+    local names = store():readSetting("language_names") or {}
+    names[code] = name
+    Config.set("language_names", names)
+end
+
+--- What a server called this language, the last time one was asked.
+-- @string code language code
+-- @treturn string|nil
+function Config.getLanguageName(code)
+    local names = store():readSetting("language_names")
+    return names and names[code]
+end
+
 --- Selected provider, guarded against a settings file naming one this version
 -- does not have - hand-edited, or written by a newer plugin and then rolled
 -- back. A setting nobody can act on must not be the thing that stops a
