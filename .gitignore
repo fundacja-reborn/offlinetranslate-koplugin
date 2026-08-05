@@ -1,0 +1,16 @@
+# Claude Code: local instructions and machine-specific settings
+CLAUDE.md
+.claude/settings.local.json
+.claude/.cc-writes/
+
+# Working files (scratch, experiments, captured logs)
+tmp/
+
+# Reference checkouts (KOReader sources, not part of this project)
+vendor/
+
+# Build artifacts
+*.zip
+
+# macOS
+.DS_Store

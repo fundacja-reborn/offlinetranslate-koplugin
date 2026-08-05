@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  luacheck:
+    name: luacheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      # The plugin runs on LuaJIT inside KOReader, so that is what it is linted
+      # against. v10 of this action installed LuaJIT by downloading
+      # luajit.org/download/LuaJIT-2.1.tar.gz, a file that does not exist -
+      # since v11 it clones the branch from git instead.
+      - uses: leafo/gh-actions-lua@v13
+        with:
+          luaVersion: "luajit-2.1"
+
+      - uses: leafo/gh-actions-luarocks@v6
+
+      - name: Install luacheck
+        run: luarocks install luacheck
+
+      # Tests are sources too: they are the only thing standing between a
+      # refactor and a plugin nobody can run until a reader taps it.
+      - name: Lint plugin and test sources
+        run: luacheck offlinetranslate.koplugin test
+
+  test:
+    name: tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      # The same interpreter the plugin runs on inside KOReader. The tests
+      # themselves stay plain enough for any Lua (tools/test.sh takes whatever
+      # is installed), but what CI votes on is the real runtime.
+      - uses: leafo/gh-actions-lua@v13
+        with:
+          luaVersion: "luajit-2.1"
+
+      - name: Run the test suite
+        run: tools/test.sh
+
+  shellcheck:
+    name: shellcheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Lint helper scripts
+        run: shellcheck tools/*.sh
+
+  conventions:
+    name: catalogs and namespace
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check catalogs against strings used in the code
+        run: tools/check-i18n.sh
+
+      # A module of ours required without its prefix would resolve to whatever
+      # another plugin loaded first - silently, and only on some installs.
+      - name: Check how local modules are required
+        run: tools/check-namespace.sh

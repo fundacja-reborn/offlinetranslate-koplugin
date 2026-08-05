@@ -1,0 +1,192 @@
+# Offline Translate for KOReader
+
+A KOReader plugin that translates selected phrases and sentences with a neural
+machine translation engine running **on your device**, and shows the result in a
+bubble anchored to the selection.
+
+No cloud service, no account, no text leaving the device.
+
+<img src="docs/screenshots/bubble.png" alt="A Polish paragraph on an e-ink
+screen with its English translation in a bubble above the selection" width="380">
+
+> **Status: pre-release.** The plugin works end to end and is being used daily,
+> but it has not been tagged or packaged yet, and nothing about it is promised
+> to stay put until it is.
+
+## What it does, and what it deliberately does not
+
+| Selection | Handled by |
+| --- | --- |
+| a single word | KOReader's built-in StarDict dictionaries, untouched |
+| two words or more | this plugin: "Translate (offline)" in the selection menu |
+
+The plugin does not replace KOReader's dictionary path, does not override the
+built-in `Translator`, and does not change what a long press on a single word
+does. It adds one button, for the case dictionaries handle badly: phrases and
+whole sentences.
+
+<img src="docs/screenshots/selection-menu.png" alt="KOReader's selection menu
+with Translate (offline) added next to the built-in Translate button, everything
+else unchanged" width="380">
+
+That is the whole footprint in the selection menu: one entry, immediately after
+the one KOReader already had, which is still there and still does what it did.
+
+When a translation is too long for a bubble, or the selection leaves no room for
+one, it opens in a full window instead - carrying the original text, because at
+that size the page underneath is hidden and the sentence you asked about is the
+thing you need to compare against.
+
+<img src="docs/screenshots/modal.png" alt="A long translation shown in a full
+window, with the original Polish text below it under the heading Original"
+width="380">
+
+### Skipping the menu: translate as soon as you let go
+
+If translating is mostly what you select text for, the menu in between is a step
+you can remove. In **Tools → Offline translate**, set **"After selecting two or
+more words"** to **"Translate right away"**. Finishing a selection of two words
+or more then goes straight to the translation, in a bubble over the sentence it
+came from.
+
+It is off until you ask for it, and that is deliberate: with it on, selecting
+text stops doing what KOReader does, and nobody should run into that without
+having chosen it. Everything the plugin does not claim still opens the usual
+menu - single words, an existing highlight you tapped, a selection longer than
+the limit - and every translation carries a **Selection menu** button, so the
+menu you skipped is one tap away.
+
+One thing it cannot override. If you have set KOReader's own action for a
+finished selection to something other than "Ask with popup dialog" (**Settings →
+Taps and gestures → Long-press on text**), that setting wins and this one does
+nothing. You chose it on purpose; a plugin has no business undoing that.
+
+<img src="docs/screenshots/selection-action.png" alt="The setting, with two
+options: Open the selection menu, and Translate right away" width="380">
+
+## Requirements
+
+KOReader, and a translation server answering on loopback. The plugin never asks
+to turn on Wi-Fi: it only ever talks to `127.0.0.1`.
+
+### On an e-ink reader (Android)
+
+Install [Translator](https://github.com/DavidVentura/offline-translator) by
+David Ventura - it runs the Firefox translation models on the device and can
+serve them over a local HTTP API:
+
+1. Install it from
+   [F-Droid](https://f-droid.org/packages/dev.davidv.translator).
+2. Open it and download the language packs you need.
+3. In its settings, under **Advanced**, enable the HTTP server. It listens on
+   `127.0.0.1:5000` and stays bound to loopback unless you tell it otherwise.
+4. In KOReader: **Tools → Offline translate**, and set the two languages. The
+   plugin already points at that address out of the box; if anything is off,
+   "Test connection" says so, and a failed call offers to find the server for
+   you.
+
+**After a reboot, the server needs starting once.** It runs as a foreground
+service with a notification, so leaving the app or closing it does not stop it -
+restarting the device does. Translator brings the server back when its own
+process starts, and after a reboot nothing starts that process on its own. So
+either open the app once each time you restart the reader, or let the system do
+it: allow Translator to launch at startup in whatever your device calls its
+auto-start settings, and, if your device is aggressive about closing background
+apps, exempt it from battery optimisation too.
+
+Nothing breaks if you forget. The plugin says it cannot reach the server, at
+which point starting the app is all it takes.
+
+### On a desktop, for development
+
+```bash
+tools/libretranslate.sh
+```
+
+runs LibreTranslate in Docker on the same address and API.
+
+### Other servers
+
+Anything that speaks the LibreTranslate API will do - `POST /translate` and
+`GET /languages` are all this plugin asks for. The address is a setting, and any
+loopback address is fine.
+
+## Install
+
+Copy `offlinetranslate.koplugin/` into the `plugins/` directory of your KOReader
+data directory, then restart KOReader. For development on macOS:
+
+```bash
+tools/install-dev.sh
+```
+
+This symlinks the plugin into `~/Library/Application Support/koreader/plugins/`,
+so edits are picked up on the next restart.
+
+## Configuration
+
+Everything has a working default, and the plugin runs without a configuration
+file. Settings live in KOReader's settings directory, so they survive plugin
+updates, and are all edited from **Tools → Offline translate**: the language
+pair, the address the server listens on, whether a multi-word selection opens
+the menu or translates right away, a connection test, and the translation
+cache.
+
+<img src="docs/screenshots/settings.png" alt="The plugin's settings: the two
+languages, the server address, what a multi-word selection does, a connection
+test, and the translation cache" width="380">
+
+The two language items list what the server itself reports it can do, asked
+fresh each time they are opened. That is deliberate: language packs are
+downloaded one at a time, so a list built into the plugin would offer languages
+your device does not have, and the mistake would only show up later as a failed
+translation. Download a pack in the translation app, reopen the item, and it is
+there. Targets are narrowed to what the chosen source language can reach.
+
+## Language
+
+The plugin's own interface follows the language configured in KOReader, falling
+back to English. Translations live in
+`offlinetranslate.koplugin/offlinetranslate/l10n/`; adding a language is one
+file, no build step.
+
+## Why it works the way it does
+
+[DECISIONS.md](DECISIONS.md) collects the decisions that shaped the code - what
+each one was weighed against and what it costs. Worth reading before changing
+anything that looks arbitrary.
+
+## Development
+
+```bash
+tools/test.sh                             # run the test suite
+tools/lint.sh                             # luacheck and shellcheck, as CI runs them
+tools/check-i18n.sh                       # translation catalogs vs. strings in code
+tools/check-namespace.sh                  # local modules are required with their prefix
+tools/package.sh                          # build a distributable zip
+```
+
+Together those four are exactly what CI runs, so a green run here is a green run
+there. `tools/lint.sh` uses whichever linter is installed and otherwise falls
+back to the same containers CI uses, which is worth knowing on a machine where
+neither is available natively.
+
+The tests in `test/` load the plugin's own modules against stubs of the KOReader
+API, with no test framework and no dependencies - any Lua interpreter runs them
+in about a second. They cover what cannot be checked by using the plugin: how a
+server's answer becomes an error message, where a bubble is placed, which
+selections the plugin claims, which languages a picker offers, and how it looks
+for a server. Anything a reader can see is verified by hand instead.
+
+## License
+
+Copyright (C) 2026 Fundacja Reborn
+
+This program is free software: you can redistribute it and/or modify it under the
+terms of the GNU Affero General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version. It is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY. See [LICENSE](LICENSE) for the full text.
+
+AGPL-3.0-or-later is KOReader's own license, which is what a plugin loaded into
+its process has to be.
