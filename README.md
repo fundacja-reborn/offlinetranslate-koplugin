@@ -190,7 +190,7 @@ The other thing we build is [**re/apps**](https://reapps.eu) - two offline-first
 web apps under the same AGPL licence:
 
 - **[re/notes](https://reapps.eu/notes)** - notes and documents, in Markdown
-- **[re/task](https://reapps.eu/task)** - tasks and projects
+- **[re/task](https://reapps.eu/task)** - tasks, subtasks and reminders
 
 Both are end-to-end encrypted with a zero-knowledge design: everything is
 encrypted on your device before it reaches the server, which holds ciphertext
