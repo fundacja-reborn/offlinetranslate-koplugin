@@ -116,7 +116,16 @@ function Http.requestJson(opts)
         end
         body = encoded
         headers = {
-            ["Content-Type"] = "application/json",
+            -- The charset is spelled out even though JSON is always UTF-8 and
+            -- RFC 8259 gives the parameter no meaning. Servers built on
+            -- NanoHTTPD - which is what a translation app on Android is likely
+            -- to be - decode the body as US-ASCII when the request does not say
+            -- otherwise, and every non-ASCII byte becomes U+FFFD before the
+            -- JSON is even parsed. That turns a Polish sentence into a row of
+            -- replacement characters, and the model dutifully translates what
+            -- is left. Saying "utf-8" costs nothing and is what those servers
+            -- look for.
+            ["Content-Type"] = "application/json; charset=utf-8",
             -- Explicit, because a body without it goes out chunked, and the
             -- small servers we talk to are not required to handle that.
             ["Content-Length"] = tostring(#body),

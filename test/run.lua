@@ -84,6 +84,24 @@ check("libre ok content-length", state.requests[1].headers["Content-Length"],
 check("libre ok block timeout", state.requests[1].block_timeout, 2)
 check("libre ok total timeout", state.requests[1].total_timeout, 8)
 
+-- The charset is load-bearing, not decoration: a NanoHTTPD server decodes the
+-- body as US-ASCII without it, and every non-ASCII byte becomes U+FFFD before
+-- the JSON is parsed. Sending a Polish sentence is the whole point of the
+-- plugin in one direction, so this header has a test of its own.
+check("request declares utf-8", state.requests[1].headers["Content-Type"],
+    "application/json; charset=utf-8")
+
+-- Text with Polish diacritics reaches the request as the bytes it started as.
+-- "książek" is the word that came back as "Ksi ek" from a server reading the
+-- body as ASCII (Boox, 2026-08-05).
+reset({ ["POST /translate"] = { code = 200, body = '{"translatedText":"books"}' } })
+local polish = "wi\195\169cej ksi\196\133\197\188ek"
+provider("libretranslate"):translate(polish, "pl", "en")
+check("multibyte text survives encoding",
+    require("rapidjson").decode(state.requests[1].body).q, polish)
+check("content-length counts bytes, not characters",
+    tonumber(state.requests[1].headers["Content-Length"]), #state.requests[1].body)
+
 reset({ ["POST /translate"] = { code = 400, body = '{"error":"de is not supported"}\n' } })
 text, err = provider("libretranslate"):translate("hello", "en", "de")
 check("libre unsupported pair", err, "model_missing")
