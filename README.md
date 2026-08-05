@@ -94,11 +94,16 @@ file, no build step.
 
 ```bash
 tools/test.sh                             # run the test suite
-luacheck offlinetranslate.koplugin test   # static analysis
+tools/lint.sh                             # luacheck and shellcheck, as CI runs them
 tools/check-i18n.sh                       # translation catalogs vs. strings in code
 tools/check-namespace.sh                  # local modules are required with their prefix
 tools/package.sh                          # build a distributable zip
 ```
+
+Together those four are exactly what CI runs, so a green run here is a green run
+there. `tools/lint.sh` uses whichever linter is installed and otherwise falls
+back to the same containers CI uses, which is worth knowing on a machine where
+neither is available natively.
 
 The tests in `test/` load the plugin's own modules against stubs of the KOReader
 API, with no test framework and no dependencies - any Lua interpreter runs them
