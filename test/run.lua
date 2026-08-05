@@ -279,8 +279,8 @@ check("test unreachable err", err, "unreachable")
 -- Settings robustness --------------------------------------------------------
 
 Config.set("provider", "gemini")
-check("unknown provider falls back", Config.getProvider(), "companion")
-check("unknown provider endpoint", Config.getEndpoint(), "http://127.0.0.1:8787")
+check("unknown provider falls back", Config.getProvider(), "libretranslate")
+check("unknown provider endpoint", Config.getEndpoint(), "http://127.0.0.1:5000")
 check("unknown provider warns", #state.warnings > 0, true)
 Config.set("provider", "libretranslate")
 check("known provider kept", Config.getProvider(), "libretranslate")

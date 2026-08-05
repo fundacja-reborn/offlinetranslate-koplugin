@@ -23,17 +23,37 @@ whole sentences.
 
 ## Requirements
 
-- KOReader (desktop build for development, Android build on an e-ink device).
-- A translation server reachable over loopback. Two protocols are supported:
-  - **companion** - the HTTP contract this project defines, served by a local
-    companion app that runs the NMT models (planned as a separate project).
-  - **libretranslate** - the LibreTranslate API, convenient for development:
+KOReader, and a translation server answering on loopback. The plugin never asks
+to turn on Wi-Fi: it only ever talks to `127.0.0.1`.
 
-    ```bash
-    tools/libretranslate.sh
-    ```
+### On an e-ink reader (Android)
 
-The plugin never asks to turn on Wi-Fi: it only talks to `127.0.0.1`.
+Install [Translator](https://github.com/DavidVentura/offline-translator) by
+David Ventura - it runs the Firefox translation models on the device and can
+serve them over a local HTTP API:
+
+1. Install it from
+   [F-Droid](https://f-droid.org/packages/dev.davidv.translator).
+2. Open it and download the language packs you need.
+3. In its settings, under **Advanced**, enable the HTTP server. It listens on
+   `127.0.0.1:5000` and stays bound to loopback unless you tell it otherwise.
+4. In KOReader: **Tools → Offline translate**. The default provider already
+   points at that address; if anything is off, "Test connection" says so, and a
+   failed translation offers to find the server for you.
+
+### On a desktop, for development
+
+```bash
+tools/libretranslate.sh
+```
+
+runs LibreTranslate in Docker on the same address and API.
+
+### Other servers
+
+Anything that speaks either the LibreTranslate API or the `companion` contract
+defined by this project will do. Which one is in use is a setting, and each
+keeps its own address.
 
 ## Install
 
@@ -51,8 +71,14 @@ so edits are picked up on the next restart.
 
 Everything has a working default, and the plugin runs without a configuration
 file. Settings live in KOReader's settings directory, so they survive plugin
-updates, and are edited from **Tools -> Offline translate**: provider, server
-address, source and target language, connection test, translation cache.
+updates, and are edited from **Tools → Offline translate**: which provider to
+use and where it listens, what a multi-word selection does, a connection test,
+and the translation cache.
+
+The language pair is still read from the settings file rather than the menu
+(`offlinetranslate.lua`, `source_lang` and `target_lang`, English to Polish by
+default). Choosing it from the menu, out of what the server reports as
+available, is the next thing to land.
 
 ## Language
 

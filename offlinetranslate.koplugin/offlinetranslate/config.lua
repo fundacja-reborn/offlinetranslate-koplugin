@@ -29,11 +29,13 @@ local DEFAULT_ENDPOINTS = {
 }
 
 local DEFAULTS = {
-    -- The companion app is the only provider that runs on the target device,
-    -- so that is what a fresh install points at. LibreTranslate is the
-    -- development backend: selected explicitly, or offered by the
-    -- autodetection that follows an `unreachable` error.
-    provider = "companion",
+    -- What actually answers on a reader speaks this API: the Translator app
+    -- (F-Droid, dev.davidv.translator) serves the LibreTranslate contract on
+    -- 127.0.0.1:5000, which is also where a LibreTranslate container listens
+    -- during development. A fresh install therefore points at the address that
+    -- has something behind it on both. (This was `companion` while that app was
+    -- assumed to be something we would have to write - see D8.)
+    provider = "libretranslate",
     source_lang = "en",
     target_lang = "pl",
     cache_enabled = true,
