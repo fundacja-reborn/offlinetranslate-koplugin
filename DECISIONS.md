@@ -1,0 +1,249 @@
+# Decisions
+
+Why this plugin is built the way it is. Each entry is a decision that shaped the
+code, what it was weighed against, and what it costs.
+
+This file exists because the answer to "why on earth is it done like that"
+should outlive the commit that did it - especially in a plugin that lives inside
+someone else's application and has to survive its releases. If you are about to
+change something here, this is the argument you are arguing with.
+
+---
+
+## 1. A local server, never a cloud one
+
+**Decision.** The plugin talks to a translation server over HTTP on
+`127.0.0.1`. There is no cloud provider and none will be added.
+
+**Why.** The point of the plugin is that the text you read never leaves your
+device. A cloud fallback would quietly undo that on exactly the days the local
+server is not running - which is precisely when you would not notice.
+
+**Rejected.** A `googletranslate` provider. KOReader already ships that code, so
+it would have been almost free, and that is what makes it worth refusing
+explicitly rather than by omission.
+
+**Cost.** Nothing works until you have a translation server on the device.
+
+## 2. Multi-word selections only; single words stay with the dictionaries
+
+**Decision.** The plugin claims a selection only when it contains whitespace
+after cleanup. A single word goes to KOReader's StarDict dictionaries,
+untouched.
+
+**Why.** Dictionaries are better at single words than any NMT model: they give
+you inflections, senses and examples. Machine translation is better at the thing
+dictionaries handle badly - a phrase or a whole sentence. Taking single words
+would replace a good answer with a worse one.
+
+**Cost.** A hyphenated or apostrophed word is one word, and the plugin ignores
+it. That is the intended reading.
+
+## 3. Nothing that a reader already relies on is overridden
+
+**Decision.** No override of `Translator`, no change to the built-in "Translate"
+button, no change to the dictionary path, no change to what a long press does.
+The plugin adds one button to the selection menu and one entry to the tools
+menu.
+
+**Why.** A plugin that changes existing behaviour is a plugin that gets blamed
+for every unrelated thing that breaks. Someone who installs this and does not
+use it should not be able to tell it is there.
+
+## 4. Never `NetworkMgr`
+
+**Decision.** HTTP calls go out directly, without KOReader's network manager.
+
+**Why.** `NetworkMgr` exists to ask about turning Wi-Fi on. Loopback traffic
+needs no network, and a prompt about Wi-Fi for a request to `127.0.0.1` would be
+both wrong and alarming on an e-reader.
+
+**Consequence.** An endpoint that is *not* on the device is still allowed - you
+may run the server on your own machine - but setting one is confirmed once,
+explicitly, because it means the text leaves the device.
+
+## 5. Every call runs in a subprocess, through `Trapper`
+
+**Decision.** Translations, connection tests, server probing and language
+listing all run inside `Trapper:dismissableRunInSubprocess`.
+
+**Why.** A server that is not answering must not freeze the reader, and a tap
+has to be able to abandon the wait. On an e-reader a frozen UI is
+indistinguishable from a crashed device.
+
+**Cost.** The call runs in a fork, so anything it learns dies with it. Whatever
+the parent process needs - a completed handshake, a translation to cache - comes
+back as a return value and is applied on this side. That is the reason for the
+`detail` return value and for `Translator.noteResult`.
+
+## 6. The result goes in a bubble, and falls back to a modal
+
+**Decision.** A finished translation is shown in a bubble anchored over the
+selection. When it does not fit - more than four lines, or not enough room above
+or below - a full modal is used instead, carrying the original text too.
+
+**Why.** The sentence the translation came from is the context you need to read
+it. A modal covers exactly that. But a bubble that does not fit is worse than a
+modal, and a modal that hides the original leaves you with nothing to compare
+against.
+
+## 7. Translating straight from a selection is opt-in, and wraps a core method
+
+**Decision.** Off by default. When on, finishing a multi-word selection
+translates it instead of opening the selection menu, and every result carries a
+button back to that menu.
+
+**Why it is a wrapper.** KOReader decides what a finished selection does in a
+closed `if/elseif` over `default_highlight_action`, and the list of actions is a
+local table in that file. There is no extension point, so the only way in is to
+wrap `ReaderHighlight:onShowHighlightMenu` - on the **instance**, so it dies with
+the document and cannot affect another reader window.
+
+**The conditions that make it defensible:** off by default; the patch is removed
+when the document closes; if a KOReader release renames the method, this one
+feature disables itself and the rest of the plugin keeps working; and everything
+the plugin does not claim falls through to the original untouched.
+
+**Rejected.** A Dispatcher action (that is a gesture, not a post-selection
+behaviour) and patching the class (it would reach every reader window).
+
+**Long term.** This should be replaced by an extension point in KOReader itself.
+
+## 8. Local modules are namespaced, and required at the top of the file
+
+**Decision.** Every module of this plugin lives in `offlinetranslate/` and is
+required with that prefix: `require("offlinetranslate/translator")`.
+
+**Why.** KOReader puts a plugin's own directory at the front of `package.path`,
+and `package.loaded` is shared by the whole process. A `require("cache")` would
+resolve to whichever plugin loaded a module of that name first - silently, and
+differently depending on install order. `tools/check-namespace.sh` enforces this.
+
+**And at the top of the file**, never lazily inside a callback: the plugin loader
+restores `package.path` right after loading, so by the time a callback runs, the
+path is gone. KOReader's own modules can be required lazily, and are, where that
+keeps something expensive out of the startup path.
+
+## 9. The plugin ships its own translations, not `gettext`
+
+**Decision.** `offlinetranslate/i18n.lua` plus one Lua table per language in
+`offlinetranslate/l10n/`.
+
+**Why.** KOReader's `gettext` serves a single text domain, so strings from a
+plugin outside its tree never reach it. English is the source language: the msgid
+*is* the English string, so a missing translation degrades to English rather
+than to an empty screen.
+
+**Cost.** Nothing validates the catalogs at runtime, so `tools/check-i18n.sh`
+does it in CI, reporting both missing and orphaned keys.
+
+## 10. Settings and cache live outside the plugin directory
+
+**Decision.** Both go in KOReader's settings directory, not next to the code.
+
+**Why.** They have to survive a plugin update, which on a reader often means
+deleting the directory and copying a new one in.
+
+**And a missing settings file is never a reason for anything not to work.** Every
+setting has a working default, and an unreadable file degrades to defaults.
+
+## 11. The translation cache is keyed by server, and invalidated by engine
+
+**Decision.** The key is provider, endpoint, language pair and normalized text.
+The engine reported by a server is **not** in the key; instead, a server that
+comes back reporting a different engine drops that server's entries.
+
+**Why not in the key.** The engine is only known after a handshake, and a cache
+lookup has to happen before any network call - otherwise a remembered phrase
+would still cost a round trip and a waiting widget on an e-ink screen.
+
+**Two limits, not one:** 5000 entries and 2 MB. Entries alone is the wrong
+measure when someone translates long sentences - 5000 of those is a file too
+large to rewrite at every suspend.
+
+**Written behind, not through.** The cache reaches disk when KOReader flushes
+settings or closes a document, not once per phrase. Losing an entry costs one
+repeated translation; writing after every phrase costs a flash of the screen.
+
+## 12. The language list comes from the server, every time
+
+**Decision.** The two language pickers ask the server what it can do
+(`Provider:listLanguages()`), rather than showing a list built into the plugin.
+The list is fetched on every open, not cached for the session.
+
+**Why.** Translation apps download language packs one at a time, so what can be
+translated is a property of one installation, not of the API. A built-in list
+would offer languages that device does not have, and the mistake would only
+surface later as a failed translation. Fetching every time is the same argument:
+someone who does not find their language, downloads the pack and comes back has
+to see it appear.
+
+**Rejected.** A static fallback list for when the server is unreachable. It would
+let you pick a language your device cannot do, turning a readable "no server"
+into an unexplained "no model" a minute later.
+
+**Targets are narrowed** to what the chosen source can reach. A server that
+reports no targets at all narrows nothing: unknown is not the same answer as
+none.
+
+## 13. Providers are uniform, synchronous, and do not raise
+
+**Decision.** A provider is handed an endpoint and its timeouts, and returns
+either a value or one of a fixed set of error codes: `unreachable`, `timeout`,
+`model_missing`, `bad_response`, `server_error`, `loading`. It never reads the
+settings and never raises.
+
+**Why.** The set of error codes is a contract, because the UI has to be able to
+say each one in a sentence a reader understands. Adding a code is a deliberate
+act, not a side effect of a new provider.
+
+**And why the endpoint is passed in:** the same code can then be pointed at an
+address nobody has chosen, which is what makes it possible to go looking for a
+server.
+
+## 14. The plugin goes looking for a server, but only after a failure
+
+**Decision.** When a call cannot reach its server, the plugin probes loopback
+addresses - each provider's configured address and its built-in default - and
+offers what it finds.
+
+**Why only then.** No scanning at startup, none in the background, and nothing
+off the device. An address on the network is one somebody chose on purpose, and
+probing it would mean reaching outside without being asked.
+
+**Why at all.** An address typed one digit wrong is exactly the case where the
+server is running and the plugin cannot see it, and "cannot reach the server"
+is a useless thing to say when the server is listening two ports away.
+
+## 15. No dependencies, and no binaries
+
+**Decision.** Only what KOReader already ships: `socket.http`, `ltn12`,
+`rapidjson`, its widgets. Pure Lua, no build step, no compiled parts.
+
+**Why.** The plugin has to install by copying a directory onto a reader, and to
+keep working across KOReader releases and firmware updates on hardware nobody
+can test on.
+
+## 16. Tests live in the repository, without a framework
+
+**Decision.** `test/run.lua` plus stubs of the KOReader modules the plugin
+touches. No framework, no dependencies; any Lua interpreter runs it in about a
+second.
+
+**Why.** The tests cover what using the plugin cannot check: how a server's
+answer becomes an error message, where a bubble is placed, which selections the
+plugin claims, how it looks for a server. Everything visible on screen is
+checked by hand instead.
+
+**Cost.** The stubs have to be kept honest against KOReader's real API. A stub
+that quietly drifts turns a green run into a lie.
+
+## 17. AGPL-3.0-or-later
+
+**Decision.** The same licence as KOReader, which is what code loaded into its
+process has to be. `LICENSE` stays the canonical AGPL text, byte for byte, with
+the copyright holder named in `README.md` instead.
+
+**Why not in `LICENSE`.** GitHub identifies a licence by matching the file
+against a known template. Any added line breaks the match, and the repository
+then shows "Other" instead of "AGPL-3.0".
