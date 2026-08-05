@@ -14,18 +14,21 @@ when the reader clears the cache. Writing the whole file on every translation
 would rewrite a megabyte per phrase on a reader's flash storage, and buy nothing
 but a shorter window of loss.
 
-**A translation is only valid for the model that produced it.** The engine and
-its version do not sit in the key (they are not known until a server answers,
-which is after a lookup has to happen); instead a server reporting a different
-engine than last time drops that provider's entries. Same guarantee, and the
-lookup stays a plain table read - see `Cache.noteEngine`.
+**A translation is only as good as the model that produced it, and the plugin
+cannot tell when that changes.** The key holds the provider, the endpoint and
+the language pair, which covers being pointed at a different server - but not a
+server that quietly upgrades its models underneath. The LibreTranslate API
+reports no engine, so there is nothing to compare against; an earlier design
+dropped a server's entries when it reported a different engine, and it went out
+with the contract that reported one. What is left is the honest answer: "Clear
+remembered translations" in the menu, one tap, and it is written through
+immediately.
 
 @module offlinetranslate.cache
 --]]--
 
 local DataStorage = require("datastorage")
 local LuaSettings = require("luasettings")
-local logger = require("logger")
 
 local CACHE_FILE = DataStorage:getSettingsDir() .. "/offlinetranslate_cache.lua"
 
@@ -39,16 +42,15 @@ local LIMIT = 5000
 -- limits make the bound a real one instead of a guess about phrase length.
 local BYTE_LIMIT = 2 * 1024 * 1024
 
---- Separates the parts of a key. A byte that cannot be typed keeps the parts
--- from running into each other; the key is never split back apart, only matched
--- by its provider prefix.
+--- Separates the parts of a key. A byte that cannot be typed keeps a text
+-- ending in the separator from colliding with the next part; the key is never
+-- split back apart, only looked up whole.
 local SEPARATOR = "\0"
 
 local Cache = {}
 
 local store        -- LuaSettings, opened on first use
 local entries      -- key -> {text, used}
-local engines      -- "provider endpoint" -> "engine version"
 local count        -- entries, counted rather than recomputed
 local bytes        -- what those entries weigh, keys included
 local clock        -- monotonic, orders entries by last use
@@ -67,7 +69,6 @@ local function load()
     end
     store = LuaSettings:open(CACHE_FILE)
     entries = store:readSetting("entries") or {}
-    engines = store:readSetting("engines") or {}
     clock = tonumber(store:readSetting("clock")) or 0
     dirty = false
 
@@ -169,52 +170,6 @@ function Cache.put(key, text)
     Cache.trim()
 end
 
---- Remembers what engine a server reported, and drops what an older one
--- produced.
---
--- This is the answer to a model being replaced under the plugin's feet: a
--- companion app that swaps in a new model reports a new engine or version, and
--- everything it translated before stops being served. Nothing happens on the
--- usual path, where the report matches what was stored.
---
--- @string provider provider id
--- @string endpoint address that answered
--- @string|nil engine as reported by the server, nil when it names none
--- @string|nil version
-function Cache.noteEngine(provider, endpoint, engine, version)
-    if not engine then
-        -- A provider that names no engine (LibreTranslate does not) has nothing
-        -- to compare, and inventing a tag would drop the cache on every run.
-        return
-    end
-    load()
-    local key = provider .. SEPARATOR .. endpoint
-    local tag = engine .. " " .. (version or "")
-    if engines[key] == tag then
-        return
-    end
-    if engines[key] then
-        logger.info("offlinetranslate: engine changed to", tag, "- dropping cached translations")
-        Cache.forgetProvider(provider)
-    end
-    engines[key] = tag
-    dirty = true
-end
-
---- Drops every entry made against one provider, leaving the others alone.
-function Cache.forgetProvider(provider)
-    load()
-    local prefix = provider .. SEPARATOR
-    for key, entry in pairs(entries) do
-        if key:sub(1, #prefix) == prefix then
-            bytes = bytes - weigh(key, entry.text)
-            entries[key] = nil
-            count = count - 1
-        end
-    end
-    dirty = true
-end
-
 --- @treturn int entries currently held
 function Cache.count()
     load()
@@ -228,7 +183,7 @@ end
 -- contents on the device any more.
 function Cache.clear()
     load()
-    entries, engines, count, bytes = {}, {}, 0, 0
+    entries, count, bytes = {}, 0, 0
     dirty = true
     Cache.flush()
 end
@@ -239,7 +194,6 @@ function Cache.flush()
         return
     end
     store:saveSetting("entries", entries)
-    store:saveSetting("engines", engines)
     store:saveSetting("clock", clock)
     store:flush()
     dirty = false

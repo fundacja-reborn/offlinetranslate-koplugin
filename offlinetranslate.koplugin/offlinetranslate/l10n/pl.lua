@@ -22,8 +22,6 @@ return {
         "Serwer tłumaczeń nie ma zainstalowanego żadnego modelu.",
     ["This server cannot translate anything from %1."] =
         "Ten serwer nie potrafi tłumaczyć z języka %1 na żaden inny.",
-    ["Provider: %1"] = "Dostawca: %1",
-    ["Companion app"] = "Aplikacja towarzysząca",
     ["Server address"] = "Adres serwera",
     ["Server address: %1"] = "Adres serwera: %1",
     ["After selecting two or more words: %1"] = "Po zaznaczeniu dwóch lub więcej słów: %1",
@@ -55,7 +53,6 @@ return {
     ["Found %1 at %2. Use it instead?"] = "Znaleziono %1 pod adresem %2. Użyć go zamiast tego?",
     ["Use this server"] = "Użyj tego serwera",
     ["Connected to %1 at %2."] = "Połączono z %1 pod adresem %2.",
-    ["Engine: %1"] = "Silnik: %1",
     ["Model for translating from %1 to %2 is installed."] =
         "Model do tłumaczenia z %1 na %2 jest zainstalowany.",
 
@@ -69,10 +66,4 @@ return {
     ["The translation server sent an unexpected response."] =
         "Serwer tłumaczeń zwrócił nieoczekiwaną odpowiedź.",
     ["The translation server reported an error."] = "Serwer tłumaczeń zgłosił błąd.",
-    ["The translation server is still loading models. Try again in a moment."] =
-        "Serwer tłumaczeń wczytuje modele. Spróbuj ponownie za chwilę.",
-    ["The server at %1 speaks a newer protocol than this plugin. Update the plugin."] =
-        "Serwer pod adresem %1 używa nowszej wersji protokołu niż ta wtyczka. Zaktualizuj wtyczkę.",
-    ["The server at %1 speaks an older protocol than this plugin. Update the server."] =
-        "Serwer pod adresem %1 używa starszej wersji protokołu niż ta wtyczka. Zaktualizuj serwer.",
 }

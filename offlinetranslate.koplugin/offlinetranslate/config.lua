@@ -15,26 +15,26 @@ local logger = require("logger")
 
 local SETTINGS_FILE = DataStorage:getSettingsDir() .. "/offlinetranslate.lua"
 
---- Provider ids in menu order. The registry holding the implementations comes
--- with the provider layer; what belongs here is their settings side - which
--- one is selected, and where each one listens.
-local PROVIDERS = { "companion", "libretranslate" }
+--- Provider ids, in menu order. One today; the registry holding the
+-- implementations comes with the provider layer, and what belongs here is their
+-- settings side - which one is selected, and where each one listens. Both stay
+-- plural because a second contract costs a file and an id, and the alternative
+-- is unpicking the provider layer now and rebuilding it later.
+local PROVIDERS = { "libretranslate" }
 
 -- Per provider on purpose. With one shared address field, switching providers
 -- would keep pointing at the previous port, and the failure would read as
 -- "the server is down" instead of "wrong port".
 local DEFAULT_ENDPOINTS = {
-    companion = "http://127.0.0.1:8787",
     libretranslate = "http://127.0.0.1:5000",
 }
 
 local DEFAULTS = {
-    -- What actually answers on a reader speaks this API: the Translator app
-    -- (F-Droid, dev.davidv.translator) serves the LibreTranslate contract on
-    -- 127.0.0.1:5000, which is also where a LibreTranslate container listens
-    -- during development. A fresh install therefore points at the address that
-    -- has something behind it on both. (This was `companion` while that app was
-    -- assumed to be something we would have to write - see D8.)
+    -- The one contract every local translation server speaks: the Translator
+    -- app (F-Droid, dev.davidv.translator) serves it on 127.0.0.1:5000, which
+    -- is also where a LibreTranslate container listens during development. So
+    -- a fresh install points at an address that has something behind it on a
+    -- reader and on a desktop alike.
     provider = "libretranslate",
     source_lang = "en",
     target_lang = "pl",

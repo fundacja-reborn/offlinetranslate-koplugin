@@ -1,5 +1,7 @@
 --[[--
-Provider for LibreTranslate - the development backend (`tools/libretranslate.sh`).
+Provider for the LibreTranslate API - what every local translation server this
+plugin knows of speaks, whether it is a LibreTranslate container on a desktop or
+an app serving the same contract on a reader.
 
 Someone else's API, so this file adapts to it rather than the other way round:
 
@@ -18,9 +20,6 @@ local Http = require("offlinetranslate/http")
 
 local LibreTranslate = {
     id = "libretranslate",
-    -- Nothing to hand-shake: this contract is not ours to version, and
-    -- `/languages` is as close to a health endpoint as the server offers.
-    has_protocol = false,
 }
 
 --- Translates one selection.
@@ -51,10 +50,10 @@ function LibreTranslate:translate(text, source_lang, target_lang)
 
     -- A language the server has no model for comes back as 400 with a message
     -- naming it ("pl is not supported"). Calling that a bad response would send
-    -- the user hunting for a broken server; it is the same situation the
-    -- companion app reports as `model_missing`. Any other 400 keeps the
-    -- generic code - including this one on a server answering in a language we
-    -- do not match, which is a worse message but never a wrong one.
+    -- the reader hunting for a broken server, when what they need is to
+    -- download a language pack. Any other 400 keeps the generic code -
+    -- including this one on a server answering in a language we do not match,
+    -- which is a worse message but never a wrong one.
     if response.code == 400 then
         local message = type(response.json) == "table" and response.json.error
         if type(message) == "string" and message:lower():find("not supported", 1, true) then

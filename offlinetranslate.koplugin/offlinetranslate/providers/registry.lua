@@ -15,11 +15,13 @@ Every module here is required by its file name.
 @module offlinetranslate.providers.registry
 --]]--
 
-local Companion = require("offlinetranslate/providers/companion")
 local LibreTranslate = require("offlinetranslate/providers/libretranslate")
 
+--- One entry today, and the reason this table exists is that it may not stay
+-- that way: the LibreTranslate API is what every local server currently speaks,
+-- but a server that speaks something else only costs a file here and an id in
+-- the settings.
 local IMPLEMENTATIONS = {
-    [Companion.id] = Companion,
     [LibreTranslate.id] = LibreTranslate,
 }
 
