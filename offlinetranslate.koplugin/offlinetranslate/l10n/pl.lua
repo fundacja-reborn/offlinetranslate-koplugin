@@ -78,6 +78,9 @@ return {
         "Serwer tłumaczeń zwrócił nieoczekiwaną odpowiedź.",
     ["The translation server reported an error."] = "Serwer tłumaczeń zgłosił błąd.",
 
+    ["127.0.0.1 is this device itself: the server is an app on this reader, not one on the network."] =
+        "127.0.0.1 to samo to urządzenie: serwer jest aplikacją na czytniku, nie maszyną w sieci.",
+
     -- What to do about it, when there is something to do
     ["Check that the translation app on this device is running and that its HTTP server is switched on."] =
         "Sprawdź, czy aplikacja tłumacząca na tym urządzeniu działa i ma włączony serwer HTTP.",
