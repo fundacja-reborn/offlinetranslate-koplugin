@@ -17,11 +17,60 @@ is the whole reason someone would page through it.
 --]]--
 
 local UIManager = require("ui/uimanager")
-local T = require("ffi/util").template
+local ffiUtil = require("ffi/util")
+local T = ffiUtil.template
 local Cache = require("offlinetranslate/cache")
+local Config = require("offlinetranslate/config")
 local _ = require("offlinetranslate/i18n")
 
 local Remembered = {}
+
+--- Entries to show, in the order to show them.
+--
+-- Two things happen to what the cache hands over, and both come from what this
+-- list is actually read for: reviewing and pruning, not seeing what happened
+-- last.
+--
+-- **Only the pair being read.** Someone working through an English novel has no
+-- use for the Polish sentences they translated in another book last month, and
+-- with a few dozen entries those are what fills the screen.
+--
+-- **Alphabetical, through `strcoll`.** Lua's `<` compares bytes, which would
+-- file "Śmierć" after "Zamek" and every capital letter before every lower-case
+-- one. `strcoll` is the collation KOReader sorts its own lists with
+-- (`ui/widget/booklist.lua`).
+--
+-- Nothing is thrown away, only hidden, and the caller is told how much: this
+-- list is the only place a single entry can be deleted, and entries from a pair
+-- the reader has moved on from are precisely the ones worth deleting.
+--
+-- @tparam table list from `Cache.list`
+-- @string source_lang configured source
+-- @string target_lang configured target
+-- @bool[opt] show_all every pair rather than the configured one
+-- @treturn table entries to show
+-- @treturn int how many were left out
+function Remembered.visible(list, source_lang, target_lang, show_all)
+    local shown = {}
+    for _, entry in ipairs(list) do
+        if show_all or (entry.source_lang == source_lang
+            and entry.target_lang == target_lang) then
+            shown[#shown + 1] = entry
+        end
+    end
+    table.sort(shown, function(a, b)
+        if ffiUtil.strcoll(a.text, b.text) then
+            return true
+        end
+        if ffiUtil.strcoll(b.text, a.text) then
+            return false
+        end
+        -- Two phrases the locale calls equal still need one fixed order, or
+        -- they would swap places between openings.
+        return a.key < b.key
+    end)
+    return shown, #list - #shown
+end
 
 --- How a language pair reads next to a phrase.
 local function pairLabel(entry)
@@ -116,20 +165,43 @@ function Remembered.show(on_close)
     local Screen = require("device").screen
 
     local menu, container
+    local show_all = false
 
     -- Rebuilt rather than patched: a forgotten row changes which rows share a
     -- language pair, and that decides whether any of them shows one at all.
-    local function refresh()
+    local function build()
+        local source_lang = Config.get("source_lang")
+        local target_lang = Config.get("target_lang")
+        local shown, hidden = Remembered.visible(
+            Cache.list(), source_lang, target_lang, show_all)
+        local rows = Remembered.rows(shown)
+        -- A row rather than a button in the title bar: it says what it does and
+        -- how much there is, and it only exists when there is something to say.
+        if hidden > 0 then
+            rows[#rows + 1] = {
+                text = T(_("Show all language pairs (%1 more)"), hidden),
+                show_all_row = true,
+            }
+        end
+        local subtitle = show_all and _("All language pairs")
+            or T("%1 → %2", source_lang, target_lang)
+        return rows, subtitle
+    end
+
+    local function refresh(to_first_page)
+        local rows, subtitle = build()
         -- The page the reader is on, not the row they tapped: the rows below it
         -- have moved up by one, and landing back where they were looking is the
         -- only answer that stays true whichever row went.
-        local first_on_page = (menu.page - 1) * menu.perpage + 1
-        menu:switchItemTable(nil, Remembered.rows(Cache.list()), first_on_page)
+        local landing = to_first_page and 1 or (menu.page - 1) * menu.perpage + 1
+        menu:switchItemTable(nil, rows, landing, nil, subtitle)
     end
 
+    local rows, subtitle = build()
     menu = Menu:new{
         title = _("Remembered translations"),
-        item_table = Remembered.rows(Cache.list()),
+        subtitle = subtitle,
+        item_table = rows,
         is_borderless = true,
         is_popout = false,
         single_line = true,
@@ -138,6 +210,13 @@ function Remembered.show(on_close)
         -- plugins/archiveviewer.koplugin): the default closes the menu on every
         -- selection, and here a selection is a look at one row out of many.
         onMenuSelect = function(_this, item)
+            if item.show_all_row then
+                -- Back to the top: the list the reader is now looking at is a
+                -- different list, not the same one further down.
+                show_all = true
+                refresh(true)
+                return true
+            end
             showEntry(item.entry, function()
                 Cache.remove(item.entry.key)
                 refresh()
