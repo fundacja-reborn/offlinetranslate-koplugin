@@ -66,6 +66,64 @@ nothing. You chose it on purpose; a plugin has no business undoing that.
 <img src="docs/screenshots/selection-action.png" alt="The setting, with two
 options: Open the selection menu, and Translate right away" width="380">
 
+## Reading in a language you are still learning
+
+The reason this plugin exists is a page you cannot quite read unaided: close
+enough to follow, far enough to keep stopping. That is the situation
+comprehensible input describes - understanding most of it from context, with
+just enough help for the rest - and it is also the situation in which a
+dictionary entry for one word out of a five-word idiom is no help at all.
+
+Two things follow from it. Both are off until you turn them on.
+
+### Phrases you have looked up before are underlined
+
+Translate a phrase once and it gets a faint dotted underline wherever it turns
+up again - not only in the book you were reading at the time. The plugin
+remembers translations across books, so an expression met in one novel is marked
+when it appears in the next.
+
+<img src="docs/screenshots/marked-phrases.png" alt="A page of an English novel
+on an e-ink screen. Several phrases carry a faint dotted underline, two of them
+twice on the same page, and a small bubble over one of them shows its Polish
+translation above a button reading Learned" width="380">
+
+That recurrence is the whole point. Meeting an expression again, recognizing
+that you have met it before, and eventually finding you no longer need the
+translation is what learning by reading actually looks like - and it is the part
+a translation window cannot do for you, because it happens between the lookups
+rather than during one.
+
+Tapping an underlined phrase brings its translation straight back, with nothing
+to select first. The bubble carries **Learned**: that forgets the phrase and
+takes its underline out of every book at once. It is deliberately not called
+"delete" - forgetting is what the plugin does, while what you are doing is
+saying you are done with this one.
+
+Everything else about a tap is unchanged. Tapping anywhere that is not an
+underlined phrase turns the page exactly as before, and a highlight you made
+yourself still opens KOReader's own menu, even where a phrase is marked
+underneath it.
+
+### The same list, away from the page
+
+**Tools → Offline translate → Remembered translations** shows what the plugin is
+keeping for the language pair you are reading, in alphabetical order: one tap
+for a translation, one more to drop it. Other pairs are a row away rather than
+gone, so phrases from a book you have finished are still there to clear out.
+
+<img src="docs/screenshots/remembered-list.png" alt="A list titled Remembered
+translations, subtitled en to pl, with nine English phrases in alphabetical
+order and a last row reading Show all language pairs, 9 more" width="380">
+
+### What it will not do
+
+Matching is literal. "the old man" is not recognized in "the old men", and a
+language that inflects heavily will hide more of these than English does. What
+survives that are short fixed expressions - which is where a phrase translation
+earns its keep in the first place. Underlining currently works in EPUB and other
+reflowable formats, not in PDF.
+
 ## Requirements
 
 KOReader, and a translation server answering on loopback. The plugin never asks
@@ -140,7 +198,8 @@ cache.
 
 <img src="docs/screenshots/settings.png" alt="The plugin's settings: the two
 languages, the server address, what a multi-word selection does, a connection
-test, and the translation cache" width="380">
+test, whether translations are remembered, whether remembered phrases are
+underlined, and the list of them with a count" width="380">
 
 The two language items list what the server itself reports it can do, asked
 fresh each time they are opened. That is deliberate: language packs are

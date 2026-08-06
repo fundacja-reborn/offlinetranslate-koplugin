@@ -180,6 +180,13 @@ end
 -- the visible one (KOReader's own search says so and loops past them), and an
 -- off-screen range simply has no boxes.
 --
+-- **Searching leaves a mark of its own.** crengine highlights what `findText`
+-- finds - that is how KOReader's own search shows its results, and
+-- `CreDocument` lists the call among those that "may have crengine do native
+-- highlight or unhighlight". Asking for several phrases therefore leaves the
+-- last one looking selected, in a plugin whose whole business here is a much
+-- quieter kind of mark. What this function dirties, it cleans.
+--
 -- @tparam table document the KOReader document
 -- @tparam table candidates from `Marks.candidates`
 -- @treturn table list of {text, entry, boxes}
@@ -202,7 +209,51 @@ function Marks.locate(document, candidates)
             end
         end
     end
+    -- Unconditional: any of the searches above may have left a phrase
+    -- highlighted, including one that yielded no rectangles.
+    document:clearSelection()
     return located
+end
+
+--- Whether a point is inside a rectangle. Bounds inclusive at both ends, the
+-- way KOReader tests a tap against its own highlights (`inside_box`,
+-- readerhighlight.lua) - a finger landing on the edge of a phrase meant that
+-- phrase.
+local function inside(pos, box)
+    return box.x <= pos.x and pos.x <= box.x + box.w
+        and box.y <= pos.y and pos.y <= box.y + box.h
+end
+
+--- Marks under a point, shortest phrase first.
+--
+-- More than one can be under a finger: a reader who translated "the old man"
+-- and later "the old man and the sea" has both underlining the same words. The
+-- shortest goes first because that is the more specific of the two, and it is
+-- what a chooser should offer at the top.
+--
+-- @tparam table marks from `Marks.locate`
+-- @tparam table pos {x, y} in screen coordinates
+-- @treturn table marks under the point, possibly none
+function Marks.at(marks, pos)
+    local hit = {}
+    if not pos then
+        return hit
+    end
+    for _, mark in ipairs(marks or {}) do
+        for _, box in ipairs(mark.boxes) do
+            if inside(pos, box) then
+                hit[#hit + 1] = mark
+                break -- one phrase, however many lines it runs over
+            end
+        end
+    end
+    table.sort(hit, function(a, b)
+        if #a.text ~= #b.text then
+            return #a.text < #b.text
+        end
+        return a.text < b.text -- so the order never depends on where they came from
+    end)
+    return hit
 end
 
 return Marks

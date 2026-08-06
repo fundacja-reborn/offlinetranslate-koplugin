@@ -481,7 +481,7 @@ check("no rectangles, no bubble", boxesFor({}, identity_view, { sboxes = {} }), 
 check("no selection, no bubble", boxesFor({}, identity_view, nil), nil)
 check("no view, no bubble", boxesFor({}, nil, selection), nil)
 
--- The bubble's way back to the selection menu -------------------------------
+-- The bubble's one button ----------------------------------------------------
 
 -- Stub button metrics: a row is 40px tall, its label needs 10px per character
 -- plus 20px of padding on each side, and never less than 100px wide.
@@ -490,7 +490,7 @@ local function bubbleWithButton(translation, boxes)
         text = translation,
         boxes = boxes,
         button_text = "Selection menu",
-        menu_callback = function() end,
+        button_callback = function() end,
     }
 end
 
@@ -882,8 +882,11 @@ check("and the caller is told the list was cut", truncated, true)
 
 -- Placing the phrases. The fake document answers the way crengine does: hits
 -- carry xpointers, and a range that is not on screen has no rectangles.
-local searches = {}
+local searches, selection_cleared = {}, false
 local fake_document = {
+    -- crengine highlights whatever findText finds, so the fake counts the calls
+    -- that have to be cleaned up after.
+    clearSelection = function() selection_cleared = true end,
     findText = function(_self, pattern, _origin, _direction, _ci, _page, _regex, max_hits)
         searches[#searches + 1] = { pattern = pattern, max_hits = max_hits }
         if pattern == "the mist" then
@@ -909,6 +912,35 @@ check("and it knows which phrase it is", located[1].text, "the mist")
 check("the search is bounded by the count from the page", searches[2].max_hits, 2)
 check("a hit that is not on screen is dropped, not drawn at a guess",
     located[2], nil)
+-- Searching is not free of traces: crengine highlights what it finds, so the
+-- last phrase asked for would sit there looking selected under a plugin whose
+-- whole business is a quieter kind of mark.
+check("what the searching highlighted is cleared again", selection_cleared, true)
+
+-- Which phrase is under a finger. Two of them can be: a reader who translated
+-- "the mist" and later "the mist rose" has both underlining the same words.
+local overlapping = {
+    { text = "the mist", entry = {}, boxes = { { x = 100, y = 200, w = 80, h = 20 } } },
+    { text = "the mist rose", entry = {}, boxes = { { x = 100, y = 200, w = 140, h = 20 } } },
+}
+check("a tap away from every mark hits nothing",
+    #Marks.at(overlapping, { x = 50, y = 400 }), 0)
+check("a tap past the shorter phrase hits only the longer one",
+    Marks.at(overlapping, { x = 220, y = 205 })[1].text, "the mist rose")
+local both = Marks.at(overlapping, { x = 120, y = 205 })
+check("a tap where they overlap hits both", #both, 2)
+check("shortest first: it is the more specific of the two", both[1].text, "the mist")
+check("the edge of a phrase still counts as the phrase",
+    #Marks.at(overlapping, { x = 100, y = 200 }), 2)
+
+local wrapped = {
+    { text = "over two lines", entry = {}, boxes = {
+        { x = 100, y = 200, w = 80, h = 20 },
+        { x = 10, y = 220, w = 60, h = 20 },
+    } },
+}
+check("a phrase running over two lines is one hit, not two",
+    #Marks.at(wrapped, { x = 30, y = 230 }), 1)
 
 -- The generation counter the index is rebuilt on -------------------------------
 

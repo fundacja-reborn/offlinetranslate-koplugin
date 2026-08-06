@@ -12,6 +12,7 @@ single words stay with the built-in dictionaries.
 local BD = require("ui/bidi")
 local ConfirmBox = require("ui/widget/confirmbox")
 local Device = require("device")
+local Geom = require("ui/geometry")
 local InfoMessage = require("ui/widget/infomessage")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
@@ -135,6 +136,160 @@ function OfflineTranslate:installMarks()
     end
     self.marks_widget = MarksWidget:new{}
     view:registerViewModule("offlinetranslate_marks", self.marks_widget)
+    self:installMarkTap()
+end
+
+--- Makes a tap on an underlined phrase show what it means.
+--
+-- The zone overrides the two things that would otherwise get the tap first -
+-- KOReader's own highlights and turning the page - but only so that the order
+-- is decided here rather than by which module happened to register first.
+-- Precedence is then handed back in the handler, which is where it can be
+-- decided by what is actually under the finger.
+--
+-- What makes this safe is the dispatch: `if tzone.gs_range:match(ev) and
+-- tzone.handler(ev) then return true` (inputcontainer.lua). A handler that
+-- returns nothing lets the tap carry on to whoever is next, so every tap that
+-- is not on one of our marks reaches the page exactly as it did before.
+function OfflineTranslate:installMarkTap()
+    if type(self.ui.registerTouchZones) ~= "function" then
+        logger.warn("offlinetranslate: ReaderUI:registerTouchZones is gone,",
+            "tapping a marked phrase is disabled")
+        return
+    end
+    self.ui:registerTouchZones({
+        {
+            id = "offlinetranslate_tap_mark",
+            ges = "tap",
+            screen_zone = { ratio_x = 0, ratio_y = 0, ratio_w = 1, ratio_h = 1 },
+            overrides = {
+                "readerhighlight_tap",
+                "tap_forward",
+                "tap_backward",
+            },
+            handler = function(ges)
+                return self:onTapMark(ges)
+            end,
+        },
+    })
+end
+
+--- Decides whether a tap belongs to this plugin, and returns nothing when it
+-- does not - which is what lets the page turn.
+--
+-- A highlight the reader made themselves wins over a mark the plugin derived:
+-- one is their annotation, the other is bookkeeping made visible.
+function OfflineTranslate:onTapMark(ges)
+    local marks = self.marks_widget and self.marks_widget.marks
+    if not marks or not ges or not ges.pos then
+        return nil
+    end
+    -- A selection under way belongs to ReaderHighlight whatever is beneath the
+    -- finger. It treats a tap during a long press as an accidental one and ends
+    -- the selection with it, and it has a select mode of its own
+    -- (`ReaderHighlight:onTap`); taking either of those would break a path that
+    -- has nothing to do with this plugin.
+    local highlight = self.ui.highlight
+    if highlight and (highlight.hold_pos or highlight.select_mode) then
+        return nil
+    end
+
+    local pos = self.view:screenToPageTransform(ges.pos)
+    if not pos or self:tappedOwnHighlight(pos) then
+        return nil
+    end
+
+    local hit = Marks.at(marks, pos)
+    if #hit == 0 then
+        return nil
+    end
+    if #hit == 1 then
+        self:showMark(hit[1])
+    else
+        self:chooseMark(hit)
+    end
+    return true
+end
+
+--- Whether one of KOReader's own highlights is under the point. The boxes it
+-- keeps are the ones it drew for this page, which is exactly the question.
+function OfflineTranslate:tappedOwnHighlight(pos)
+    local boxes = self.view.highlight and self.view.highlight.visible_boxes
+    for _, box in ipairs(boxes or {}) do
+        local rect = box.rect
+        if rect and rect.x <= pos.x and pos.x <= rect.x + rect.w
+            and rect.y <= pos.y and pos.y <= rect.y + rect.h then
+            return true
+        end
+    end
+    return false
+end
+
+--- Offers the phrases under a finger when more than one is.
+--
+-- Same shape KOReader uses for overlapping highlights
+-- (`ReaderHighlight:showChooseHighlightDialog`): one row per phrase, no title.
+-- Guessing which one was meant would be cheaper by a tap and wrong often enough
+-- to matter, and being shown the wrong translation is worse than choosing.
+function OfflineTranslate:chooseMark(marks)
+    local ButtonDialog = require("ui/widget/buttondialog")
+    local dialog
+    local buttons = {}
+    for i, mark in ipairs(marks) do
+        buttons[i] = {{
+            text = mark.text,
+            avoid_text_truncation = false,
+            menu_style = true,
+            callback = function()
+                UIManager:close(dialog)
+                self:showMark(mark)
+            end,
+        }}
+    end
+    dialog = ButtonDialog:new{ buttons = buttons }
+    UIManager:show(dialog)
+end
+
+--- Shows what a marked phrase means, with the way to stop marking it.
+function OfflineTranslate:showMark(mark)
+    local entry = mark.entry
+    self:showResult({
+        text = entry.text,
+        translated = entry.translated,
+        boxes = mark.boxes,
+        source_lang = entry.source_lang,
+        target_lang = entry.target_lang,
+        button_text = _("Learned"),
+        button_callback = function()
+            -- Written through, unlike forgetting from the list: that happens in
+            -- runs and flushes when the list closes, while this is one phrase
+            -- and the reader is going straight back to reading.
+            Cache.remove(entry.key)
+            Cache.flush()
+            self:refreshMarks()
+            self:repaintMarkArea(mark.boxes)
+        end,
+    })
+end
+
+--- Repaints just the lines a mark was on.
+--
+-- The bubble sits next to the phrase rather than over it, so closing it does
+-- not repaint the underline that has to disappear. Region and "ui" mode, never
+-- a full refresh: this is one line of a page on an e-ink screen.
+function OfflineTranslate:repaintMarkArea(boxes)
+    local x0, y0, x1, y1
+    for _, box in ipairs(boxes) do
+        x0 = math.min(x0 or box.x, box.x)
+        y0 = math.min(y0 or box.y, box.y)
+        x1 = math.max(x1 or box.x + box.w, box.x + box.w)
+        y1 = math.max(y1 or box.y + box.h, box.y + box.h)
+    end
+    if not x0 then
+        return
+    end
+    UIManager:setDirty(self.view.dialog, "ui",
+        Geom:new{ x = x0, y = y0, w = x1 - x0, h = y1 - y0 })
 end
 
 --- Works out which remembered phrases are on the page now.
@@ -176,6 +331,27 @@ function OfflineTranslate:refreshMarks()
         return
     end
     self.marks_widget.marks = Marks.locate(self.document, candidates)
+    self:restoreSelection()
+end
+
+--- Puts back a selection that locating the marks wiped off the page.
+--
+-- Searching for a phrase makes crengine highlight it, and clearing that up
+-- takes the reader's own selection with it - crengine has one selection, not
+-- one per caller. It matters in exactly one place, and that place is the most
+-- visible one there is: a phrase translated a moment ago, whose bubble is about
+-- to come up beside the selection it is about.
+function OfflineTranslate:restoreSelection()
+    local selected = self.ui.highlight and self.ui.highlight.selected_text
+    if not selected or not selected.pos0 or not selected.pos1 then
+        return
+    end
+    if not self.ui.rolling or type(self.document.getTextFromXPointers) ~= "function" then
+        return
+    end
+    -- The third argument is what draws it, the way KOReader redraws a selection
+    -- it has moved (`ReaderHighlight:updateHighlight`).
+    self.document:getTextFromXPointers(selected.pos0, selected.pos1, true)
 end
 
 --- Text the reader can currently see, or nil when this document cannot say.
@@ -682,24 +858,44 @@ end
 -- @tparam table opts text, translated, highlight, auto, source_lang, target_lang
 function OfflineTranslate:showTranslation(opts)
     local highlight = opts.highlight
-    local close_callback = function()
-        -- Only if no new selection has started in the meantime, the same guard
-        -- the built-in translation uses.
-        if not highlight.highlight_dialog then
-            highlight:clear()
-        end
-    end
     local menu_callback = opts.auto and function()
         self:showSelectionMenu()
     end or nil
 
-    local boxes = self:selectionBoxes(highlight)
-    local bubble = boxes and BubbleWidget:newIfItFits{
-        text = opts.translated,
-        boxes = boxes,
-        close_callback = close_callback,
+    self:showResult({
+        text = opts.text,
+        translated = opts.translated,
+        boxes = self:selectionBoxes(highlight),
+        source_lang = opts.source_lang,
+        target_lang = opts.target_lang,
+        close_callback = function()
+            -- Only if no new selection has started in the meantime, the same
+            -- guard the built-in translation uses.
+            if not highlight.highlight_dialog then
+                highlight:clear()
+            end
+        end,
         button_text = menu_callback and _("Selection menu") or nil,
-        menu_callback = menu_callback,
+        button_callback = menu_callback,
+    })
+end
+
+--- A translation next to the text it belongs to: a bubble when there is room
+-- for one, a modal when there is not.
+--
+-- Shared by both ways a reader gets here - finishing a translation, and tapping
+-- a phrase that was translated once before - because the answer to "what does
+-- this mean" should not depend on which of the two they did.
+--
+-- @tparam table opts text, translated, boxes, source_lang, target_lang,
+-- close_callback, button_text, button_callback
+function OfflineTranslate:showResult(opts)
+    local bubble = opts.boxes and BubbleWidget:newIfItFits{
+        text = opts.translated,
+        boxes = opts.boxes,
+        close_callback = opts.close_callback,
+        button_text = opts.button_text,
+        button_callback = opts.button_callback,
     }
     if bubble then
         UIManager:show(bubble)
@@ -715,18 +911,19 @@ function OfflineTranslate:showTranslation(opts)
         text = opts.translated .. "\n\n" .. _("Original:") .. "\n" .. opts.text,
         text_type = "lookup",
         add_default_buttons = true,
-        buttons_table = menu_callback and {{
+        buttons_table = opts.button_callback and {{
             {
-                text = _("Selection menu"),
+                text = opts.button_text,
                 callback = function()
                     -- Closed from the outside on purpose: TextViewer:onClose
-                    -- would run close_callback and clear the selection.
+                    -- would run close_callback, and for a selection that means
+                    -- clearing it before the button has done its work.
                     UIManager:close(viewer)
-                    menu_callback()
+                    opts.button_callback()
                 end,
             },
         }} or nil,
-        close_callback = close_callback,
+        close_callback = opts.close_callback,
     }
     UIManager:show(viewer)
 end

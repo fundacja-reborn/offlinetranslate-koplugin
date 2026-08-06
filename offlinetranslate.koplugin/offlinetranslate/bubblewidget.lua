@@ -59,11 +59,14 @@ local BubbleWidget = InputContainer:extend{
     boxes = nil,
     --- Called after the bubble is closed, like `TextViewer.close_callback`.
     close_callback = nil,
-    --- Optional single button under the text. Only needed when the bubble came
-    -- up on its own, without the selection menu ever opening: then this is the
-    -- reader's way back to that menu.
+    --- Optional single button under the text, and what it does.
+    --
+    -- Two callers want different things there, which is why neither is named in
+    -- here: a bubble that came up on its own without the selection menu ever
+    -- opening carries the way back to that menu, and a bubble opened by tapping
+    -- an already-remembered phrase carries "Learned".
     button_text = nil,
-    menu_callback = nil,
+    button_callback = nil,
     face = nil,
     --- Whether the bubble found room next to the selection. Set by `init`;
     -- `newIfItFits` is the way to ask.
@@ -92,7 +95,7 @@ function BubbleWidget:genButtons()
         {
             text = self.button_text,
             callback = function()
-                self:onSelectionMenu()
+                self:onButtonTap()
             end,
         },
     }}
@@ -139,7 +142,7 @@ function BubbleWidget:init()
     local measure = TextWidget:new{ text = self.text, face = self.face }
     local natural_width = measure:getSize().w
     measure:free()
-    if self.menu_callback then
+    if self.button_callback then
         -- A bubble carrying a button has to be wide enough for its label,
         -- otherwise the one thing in it that gets truncated is the way out.
         -- A ButtonTable built to shrink settles on exactly that width.
@@ -161,7 +164,7 @@ function BubbleWidget:init()
         alignment = "left",
     }
     local content_widget = self.text_widget
-    if self.menu_callback then
+    if self.button_callback then
         self.button_table = ButtonTable:new{
             width = text_width,
             buttons = self:genButtons(),
@@ -275,13 +278,13 @@ function BubbleWidget:onTapClose()
     return self:onClose()
 end
 
---- The way out to the selection menu. A separate exit from `onClose`, and
--- deliberately not routed through it: `close_callback` clears the selection,
--- and the menu about to open is a menu about that selection.
-function BubbleWidget:onSelectionMenu()
+--- The button's exit. Separate from `onClose`, and deliberately not routed
+-- through it: `close_callback` is where the caller clears the selection, and
+-- what the button leads to is about that selection.
+function BubbleWidget:onButtonTap()
     UIManager:close(self)
-    if self.menu_callback then
-        self.menu_callback()
+    if self.button_callback then
+        self.button_callback()
     end
     return true
 end
