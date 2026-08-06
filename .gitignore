@@ -1,7 +1,7 @@
-# Claude Code: local instructions and machine-specific settings
+# Claude Code: local instructions and tooling settings. None of it describes the
+# plugin, so it stays out of a repository people clone to read the plugin.
 CLAUDE.md
-.claude/settings.local.json
-.claude/.cc-writes/
+.claude/
 
 # Working files (scratch, experiments, captured logs)
 tmp/
