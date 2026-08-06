@@ -718,6 +718,107 @@ for _ in pairs(state.files[cache_file].entries) do
 end
 check("clearing writes through, without waiting for a flush", written, 0)
 
+-- Listing what is remembered, and forgetting one at a time --------------------
+
+-- The phrase a reader recognizes lives inside the key, so listing has to take it
+-- back out. Everything before the text is separator-free, which is what makes
+-- four splits enough however the phrase itself is punctuated.
+local parsed = Cache.parseKey(Cache.key("libretranslate", "http://127.0.0.1:5000",
+    "en", "pl", "to wander  home"))
+check("a key parses back: provider", parsed.provider, "libretranslate")
+check("a key parses back: endpoint", parsed.endpoint, "http://127.0.0.1:5000")
+check("a key parses back: source", parsed.source_lang, "en")
+check("a key parses back: target", parsed.target_lang, "pl")
+check("a key parses back: the phrase, as it was stored", parsed.text, "to wander home")
+check("what is not a key does not parse", Cache.parseKey("no separators here"), nil)
+
+Cache.clear()
+Translator.remember("to wander", "en", "pl", "wędrować")
+Translator.remember("the mist", "en", "pl", "mgła")
+Translator.remember("a heath", "en", "de", "eine Heide")
+
+local listed = Cache.list()
+check("everything held is listed", #listed, 3)
+check("most recently used first", listed[1].text, "a heath")
+check("then the one before it", listed[2].text, "the mist")
+check("the translation comes with the phrase", listed[1].translated, "eine Heide")
+check("and the pair it was made for", listed[1].target_lang, "de")
+
+-- Looking must not decide what gets evicted next: a reader paging through the
+-- list would otherwise reorder the whole cache by doing nothing to it.
+local again = Cache.list()
+check("looking does not make an entry recently used", again[3].used, listed[3].used)
+check("so the order is the same next time", again[3].key, listed[3].key)
+
+check("forgetting one says so", Cache.remove(listed[2].key), true)
+check("forgetting it twice says there was nothing", Cache.remove(listed[2].key), false)
+check("it is gone from the count", Cache.count(), 2)
+check("gone from the list", #Cache.list(), 2)
+check("gone from lookups", Translator.cached("the mist", "en", "pl"), nil)
+check("what was not forgotten stays", Translator.cached("to wander", "en", "pl"), "wędrować")
+
+-- Weight has to come off with the entry. A cache that had once held a long
+-- phrase would otherwise keep evicting as though it still did.
+Cache.clear()
+local huge = string.rep("y", 1500 * 1024)
+Translator.remember("huge", "en", "pl", huge)
+check("one heavy entry is in", Cache.count(), 1)
+Cache.remove(Cache.key("libretranslate", "http://127.0.0.1:5000", "en", "pl", "huge"))
+local heavy = string.rep("z", 900 * 1024)
+Translator.remember("heavy one", "en", "pl", heavy)
+Translator.remember("heavy two", "en", "pl", heavy)
+check("both fit once the heavy one was forgotten", Cache.count(), 2)
+
+Cache.clear()
+
+-- Rows of the list itself. What a Menu does with them is a smoke test; which
+-- rows it is handed is this.
+local Remembered = require("offlinetranslate/remembered")
+
+check("no entries, no rows", #Remembered.rows({}), 0)
+
+-- What the list narrows to. Ordered by Cache.list's rule (most recently used
+-- first) on the way in, so the sorting below is doing real work.
+local held = {
+    { text = "wizard or mage", key = "k1", source_lang = "en", target_lang = "pl" },
+    { text = "Od tego czasu", key = "k2", source_lang = "pl", target_lang = "en" },
+    { text = "a lonely village", key = "k3", source_lang = "en", target_lang = "pl" },
+    { text = "greatest voyager", key = "k4", source_lang = "en", target_lang = "pl" },
+}
+local shown, hidden = Remembered.visible(held, "en", "pl")
+check("only the pair being read", #shown, 3)
+check("and the rest is counted, not lost", hidden, 1)
+check("sorted, first", shown[1].text, "a lonely village")
+check("sorted, second", shown[2].text, "greatest voyager")
+check("sorted, last", shown[3].text, "wizard or mage")
+
+-- The three above are lower-case ASCII, where byte order and collation agree,
+-- so the order they come back in is a real check. Nothing here asserts where a
+-- capital or a diacritic lands: that is `strcoll` and a locale, and the stub is
+-- a byte comparison - a test of it would only be checking the stub.
+local everything, none_hidden = Remembered.visible(held, "en", "pl", true)
+check("asked for all pairs, everything is there", #everything, 4)
+check("and nothing is hidden", none_hidden, 0)
+check("a pair nobody has translated into shows nothing",
+    #Remembered.visible(held, "de", "fr"), 0)
+
+local one_pair = Remembered.rows({
+    { text = "to wander", source_lang = "en", target_lang = "pl" },
+    { text = "the mist", source_lang = "en", target_lang = "pl" },
+})
+check("a row carries the phrase", one_pair[1].text, "to wander")
+check("one pair everywhere is not worth repeating on every row",
+    one_pair[1].mandatory, nil)
+
+local two_pairs = Remembered.rows({
+    { text = "to wander", source_lang = "en", target_lang = "pl" },
+    { text = "eine Heide", source_lang = "de", target_lang = "pl" },
+})
+check("two pairs, so every row says which one it is", two_pairs[1].mandatory, "en → pl")
+check("including the second", two_pairs[2].mandatory, "de → pl")
+check("the entry travels with the row, so a tap knows what it opened",
+    two_pairs[2].entry.text, "eine Heide")
+
 -- Reopening: what a flush wrote is what the next session starts with. This
 -- loads a second copy of the module, so it goes last - Translator still holds
 -- the first one.

@@ -105,6 +105,43 @@ function Cache.key(provider, endpoint, source_lang, target_lang, text)
     }, SEPARATOR)
 end
 
+--- The parts a key was built from, or nil for anything that is not one.
+--
+-- Lookups never need this - the key is used whole. Listing does: the phrase a
+-- reader recognizes is inside the key, and taking it from there is what lets
+-- the list exist without adding a field to a file that is already written by
+-- released versions.
+--
+-- Unambiguous because the text comes last and nothing before it can hold the
+-- separator: four splits, and the rest is the phrase however much of the
+-- separator-free world it contains. Plain `find` rather than a pattern - `%z`
+-- is gone from Lua 5.4, and this has to keep parsing the same under whichever
+-- interpreter runs the tests.
+--
+-- @string key from `Cache.key`
+-- @treturn table|nil provider, endpoint, source_lang, target_lang, text
+function Cache.parseKey(key)
+    if type(key) ~= "string" then
+        return nil
+    end
+    local parts, from = {}, 1
+    for _ = 1, 4 do
+        local at = key:find(SEPARATOR, from, true)
+        if not at then
+            return nil
+        end
+        parts[#parts + 1] = key:sub(from, at - 1)
+        from = at + 1
+    end
+    return {
+        provider = parts[1],
+        endpoint = parts[2],
+        source_lang = parts[3],
+        target_lang = parts[4],
+        text = key:sub(from),
+    }
+end
+
 --- Drops the least recently used entry.
 --
 -- A scan rather than a linked list: at five thousand entries this is a fraction
@@ -174,6 +211,60 @@ end
 function Cache.count()
     load()
     return count
+end
+
+--- Everything the cache holds, most recently used first.
+--
+-- Deliberately not built on `Cache.get`: reading an entry there is what marks it
+-- recently used, and looking at a list must not decide what gets evicted next.
+-- Someone scrolling through what they have collected would otherwise reorder
+-- the whole cache by doing nothing.
+--
+-- @treturn table list of {key, provider, endpoint, source_lang, target_lang,
+-- text, translated, used}
+function Cache.list()
+    load()
+    local list = {}
+    for key, entry in pairs(entries) do
+        local parts = Cache.parseKey(key)
+        if parts then
+            parts.key = key
+            parts.translated = entry.text
+            parts.used = entry.used
+            list[#list + 1] = parts
+        end
+    end
+    -- The key breaks ties so the order is total: `pairs` hands entries over in
+    -- whatever order the table feels like, and a list that reshuffles rows that
+    -- compare equal would move them under a reader's finger between openings.
+    table.sort(list, function(a, b)
+        if a.used ~= b.used then
+            return a.used > b.used
+        end
+        return a.key < b.key
+    end)
+    return list
+end
+
+--- Forgets one entry.
+--
+-- Not written through, unlike `Cache.clear`: entries are forgotten one after
+-- another from a list, and rewriting a two-megabyte file per row is exactly the
+-- cost this module is built to avoid. The list flushes once, when it closes.
+--
+-- @string key from `Cache.key`
+-- @treturn bool whether there was anything to forget
+function Cache.remove(key)
+    load()
+    local entry = entries[key]
+    if not entry then
+        return false
+    end
+    bytes = bytes - weigh(key, entry.text)
+    entries[key] = nil
+    count = count - 1
+    dirty = true
+    return true
 end
 
 --- Empties the cache, on disk as well as in memory.
