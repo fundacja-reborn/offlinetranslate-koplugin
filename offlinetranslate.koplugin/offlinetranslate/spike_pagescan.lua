@@ -255,6 +255,10 @@ function Spike.run(ui)
     end
 
     local report = table.concat({
+        -- Named in the report itself: two of these get pasted next to each
+        -- other, and only one of the two machines decides anything.
+        string.format("%s (%s)", tostring(Device.model or "unknown"),
+            Device:isEmulator() and "emulator - timings do not transfer" or "device"),
         string.format("%d chars visible, %d words", #range.text, #words),
         string.format("index of %d phrases, %d planted, %d confirmed on this page",
             #phrases, planted, hits),
