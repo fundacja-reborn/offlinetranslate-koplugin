@@ -21,6 +21,7 @@ local BubbleWidget = require("offlinetranslate/bubblewidget")
 local Cache = require("offlinetranslate/cache")
 local Config = require("offlinetranslate/config")
 local Errors = require("offlinetranslate/errors")
+local Spike = require("offlinetranslate/spike_pagescan") -- SPIKE, not for merging
 local Translator = require("offlinetranslate/translator")
 local _ = require("offlinetranslate/i18n")
 
@@ -734,6 +735,19 @@ function OfflineTranslate:addToMainMenu(menu_items)
                     if touchmenu_instance then
                         touchmenu_instance:updateItems()
                     end
+                end,
+                separator = true,
+            },
+            -- SPIKE, not for merging. Untranslated on purpose: a measurement
+            -- nobody but us runs has no business in the catalogs.
+            {
+                text = "Measure phrase scan (spike)",
+                enabled_func = function()
+                    return self.document ~= nil
+                end,
+                keep_menu_open = true,
+                callback = function()
+                    Spike.run(self.ui)
                 end,
             },
         },
