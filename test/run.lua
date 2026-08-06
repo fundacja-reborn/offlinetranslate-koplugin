@@ -819,6 +819,121 @@ check("including the second", two_pairs[2].mandatory, "de → pl")
 check("the entry travels with the row, so a tap knows what it opened",
     two_pairs[2].entry.text, "eine Heide")
 
+-- Marking remembered phrases on the page --------------------------------------
+
+local Marks = require("offlinetranslate/marks")
+
+check("the page and the phrases are spelled the same way",
+    Marks.normalize("  To   Wander\nHome "), "to wander home")
+
+local index = Marks.buildIndex({
+    { text = "to wander", source_lang = "en", target_lang = "pl", translated = "wędrować" },
+    { text = "the mist", source_lang = "en", target_lang = "pl", translated = "mgła" },
+    { text = "eine Heide", source_lang = "de", target_lang = "pl", translated = "wrzosowisko" },
+}, "en", "pl")
+check("phrases are filed under their first word", index["to"][1].text, "to wander")
+check("another source language is not this book's business", index["eine"], nil)
+
+-- The endpoint is deliberately not part of this: pointing the plugin at another
+-- server must not put every mark in the book out.
+local moved_server = Marks.buildIndex({
+    { text = "the mist", source_lang = "en", target_lang = "pl", endpoint = "http://127.0.0.1:5001" },
+}, "en", "pl")
+check("a phrase remembered from another server still counts", moved_server["the"] ~= nil, true)
+
+local two_targets = Marks.buildIndex({
+    { text = "to wander", source_lang = "en", target_lang = "de", translated = "wandern" },
+    { text = "to wander", source_lang = "en", target_lang = "pl", translated = "wędrować" },
+}, "en", "pl")
+check("one phrase, one mark", #two_targets["to"], 1)
+check("and it carries the pair that is configured",
+    two_targets["to"][1].entry.translated, "wędrować")
+
+-- Cache.list hands entries over most recently used first, which is what settles
+-- this when neither of them is the configured pair.
+local no_target = Marks.buildIndex({
+    { text = "to wander", source_lang = "en", target_lang = "de", translated = "wandern" },
+    { text = "to wander", source_lang = "en", target_lang = "fr", translated = "errer" },
+}, "en", "pl")
+check("failing that, the one used most recently",
+    no_target["to"][1].entry.translated, "wandern")
+
+-- "to wander" is on this page twice, so its first word is looked up twice: the
+-- phrase still has to come back once, or every "the" on a page would cost a
+-- search of its own.
+local page = "The mist rose. To wander home, to wander far."
+local on_page = Marks.candidates(index, page)
+check("both phrases on the page are found", #on_page, 2)
+check("each of them once", on_page[2].text, "to wander")
+check("counted for every time the page holds it", on_page[2].count, 2)
+check("and once when it holds it once", on_page[1].count, 1)
+check("a phrase that is not there is not found",
+    #Marks.candidates(index, "Nothing of the sort."), 0)
+
+local crowded, crowded_page = {}, {}
+for i = 1, 30 do
+    crowded[i] = { text = "phrase number " .. i, source_lang = "en", target_lang = "pl" }
+    crowded_page[i] = "phrase number " .. i
+end
+local capped, truncated = Marks.candidates(
+    Marks.buildIndex(crowded, "en", "pl"), table.concat(crowded_page, ". "))
+check("a page cannot be covered in more marks than the limit", #capped, 20)
+check("and the caller is told the list was cut", truncated, true)
+
+-- Placing the phrases. The fake document answers the way crengine does: hits
+-- carry xpointers, and a range that is not on screen has no rectangles.
+local searches = {}
+local fake_document = {
+    findText = function(_self, pattern, _origin, _direction, _ci, _page, _regex, max_hits)
+        searches[#searches + 1] = { pattern = pattern, max_hits = max_hits }
+        if pattern == "the mist" then
+            return { { start = "on-screen", ["end"] = "on-screen-end" } }
+        elseif pattern == "to wander" then
+            return { { start = "elsewhere", ["end"] = "elsewhere-end" } }
+        end
+        return nil
+    end,
+    getScreenBoxesFromPositions = function(_self, pos0)
+        if pos0 == "on-screen" then
+            return { { x = 10, y = 20, w = 100, h = 30 } }
+        end
+        return {}
+    end,
+}
+local located = Marks.locate(fake_document, on_page)
+check("a phrase the document can place is marked", #located, 1)
+check("with the rectangles the document gave", located[1].boxes[1].x, 10)
+check("and it knows which phrase it is", located[1].text, "the mist")
+-- The bound is what keeps a search from running off this page and through the
+-- rest of the book: ask for exactly as many hits as the page text says exist.
+check("the search is bounded by the count from the page", searches[2].max_hits, 2)
+check("a hit that is not on screen is dropped, not drawn at a guess",
+    located[2], nil)
+
+-- The generation counter the index is rebuilt on -------------------------------
+
+Cache.clear()
+local gen = Cache.generation()
+Translator.remember("to wander", "en", "pl", "wędrować")
+check("remembering something new moves the generation", Cache.generation() > gen, true)
+
+gen = Cache.generation()
+Translator.cached("to wander", "en", "pl")
+check("reading does not: it changes the order, not what is held", Cache.generation(), gen)
+Translator.remember("to wander", "en", "pl", "wędrować")
+check("remembering the same translation again does not", Cache.generation(), gen)
+
+Translator.remember("to wander", "en", "pl", "błądzić")
+check("a different translation for it does", Cache.generation() > gen, true)
+
+gen = Cache.generation()
+Cache.remove(Cache.key("libretranslate", "http://127.0.0.1:5000", "en", "pl", "to wander"))
+check("forgetting one does", Cache.generation() > gen, true)
+
+gen = Cache.generation()
+Cache.clear()
+check("clearing does", Cache.generation() > gen, true)
+
 -- Reopening: what a flush wrote is what the next session starts with. This
 -- loads a second copy of the module, so it goes last - Translator still holds
 -- the first one.

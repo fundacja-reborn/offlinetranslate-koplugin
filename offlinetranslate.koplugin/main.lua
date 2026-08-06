@@ -11,6 +11,7 @@ single words stay with the built-in dictionaries.
 
 local BD = require("ui/bidi")
 local ConfirmBox = require("ui/widget/confirmbox")
+local Device = require("device")
 local InfoMessage = require("ui/widget/infomessage")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
@@ -21,6 +22,8 @@ local BubbleWidget = require("offlinetranslate/bubblewidget")
 local Cache = require("offlinetranslate/cache")
 local Config = require("offlinetranslate/config")
 local Errors = require("offlinetranslate/errors")
+local Marks = require("offlinetranslate/marks")
+local MarksWidget = require("offlinetranslate/markswidget")
 local Remembered = require("offlinetranslate/remembered")
 local Translator = require("offlinetranslate/translator")
 local _ = require("offlinetranslate/i18n")
@@ -112,7 +115,112 @@ function OfflineTranslate:init()
     if self.document then
         self:addToHighlightDialog()
         self:installAutoTranslate()
+        self:installMarks()
     end
+end
+
+--- Puts the layer that underlines remembered phrases on the page.
+--
+-- `ReaderView:registerViewModule` is KOReader's documented way in for something
+-- outside the core that has to draw on every page, and view modules are painted
+-- last - so the marks land on top of the text and cover nothing. If a release
+-- ever takes that method away, this feature turns itself off and the rest of the
+-- plugin carries on, which is the same bargain `installAutoTranslate` makes.
+function OfflineTranslate:installMarks()
+    local view = self.view
+    if not view or type(view.registerViewModule) ~= "function" then
+        logger.warn("offlinetranslate: ReaderView:registerViewModule is gone,",
+            "underlining remembered phrases is disabled")
+        return
+    end
+    self.marks_widget = MarksWidget:new{}
+    view:registerViewModule("offlinetranslate_marks", self.marks_widget)
+end
+
+--- Works out which remembered phrases are on the page now.
+--
+-- Called when the page changes rather than when it is painted: a page is
+-- repainted every time a dialog closes over it, and none of that changes which
+-- phrases are on it. The document is already sitting on the new page by the
+-- time these events go out - `ReaderRolling:_gotoPos` moves it and only then
+-- broadcasts - so what gets read here is what is about to be drawn.
+--
+-- The index is rebuilt only when the cache or the language pair has changed;
+-- `Cache.generation` is what makes that comparison cheap.
+function OfflineTranslate:refreshMarks()
+    if not self.marks_widget then
+        return
+    end
+    if not Config.get("mark_remembered") then
+        self.marks_widget.marks = nil
+        self.marks_index = nil
+        return
+    end
+
+    local source_lang = Config.get("source_lang")
+    local target_lang = Config.get("target_lang")
+    local generation = Cache.generation()
+    if not self.marks_index
+        or self.marks_generation ~= generation
+        or self.marks_source ~= source_lang
+        or self.marks_target ~= target_lang then
+        self.marks_index = Marks.buildIndex(Cache.list(), source_lang, target_lang)
+        self.marks_generation = generation
+        self.marks_source, self.marks_target = source_lang, target_lang
+    end
+
+    local text = self:visiblePageText()
+    local candidates = text and Marks.candidates(self.marks_index, text)
+    if not candidates or #candidates == 0 then
+        self.marks_widget.marks = nil
+        return
+    end
+    self.marks_widget.marks = Marks.locate(self.document, candidates)
+end
+
+--- Text the reader can currently see, or nil when this document cannot say.
+--
+-- Screen corners rather than a page number: this is the same call a drag across
+-- the page makes, so it runs at the speed of a finger and answers the same way
+-- in scroll mode and with two pages side by side. The third argument keeps it
+-- from drawing a selection on the way past.
+--
+-- Paged documents are not asked at all yet. Their words and rectangles come
+-- from a different call (`KoptInterface:getTextBoxes`), which is the easier of
+-- the two - but it is a separate path with its own mistakes in it, and shipping
+-- it unmeasured would be guessing.
+function OfflineTranslate:visiblePageText()
+    local document = self.document
+    if not self.ui.rolling or not document
+        or type(document.getTextFromPositions) ~= "function" then
+        return nil
+    end
+    local screen = Device.screen
+    local range = document:getTextFromPositions(
+        { x = 0, y = 0 },
+        { x = screen:getWidth() - 1, y = screen:getHeight() - 1 },
+        true)
+    return range and range.text
+end
+
+-- Nothing here returns a value: these events belong to every module that wants
+-- them, and swallowing one would stop it reaching whoever comes after.
+function OfflineTranslate:onPageUpdate()
+    self:refreshMarks()
+end
+
+function OfflineTranslate:onPosUpdate()
+    self:refreshMarks()
+end
+
+--- A font or margin change moves every rectangle on the page while the text
+-- stays what it was, so the positions have to be asked for again.
+function OfflineTranslate:onDocumentRerendered()
+    self:refreshMarks()
+end
+
+function OfflineTranslate:onReaderReady()
+    self:refreshMarks()
 end
 
 --- Adds one button to the selection menu, next to the built-in one.
@@ -320,6 +428,10 @@ function OfflineTranslate:translateSelection(text, highlight, auto, retried)
         -- Kept here rather than inside the task: that ran in a fork, and
         -- anything it wrote died with it.
         Translator.remember(text, source_lang, target_lang, translated)
+        -- A phrase just remembered is a phrase to underline, and it is on this
+        -- page by definition. Drawn when the page next comes up, which is what
+        -- closing the bubble does.
+        self:refreshMarks()
 
         self:showTranslation({
             text = text,
@@ -551,6 +663,11 @@ function OfflineTranslate:showLanguagePicker(setting, languages, touchmenu_insta
         if picked and touchmenu_instance then
             touchmenu_instance:updateItems()
         end
+        if picked then
+            -- The pair decides which phrases are marked at all, so the page
+            -- under this menu is about to be about a different set of them.
+            self:refreshMarks()
+        end
     end
     UIManager:show(container)
 end
@@ -718,6 +835,23 @@ function OfflineTranslate:addToMainMenu(menu_items)
                 callback = function()
                     Config.set("cache_enabled", not Config.get("cache_enabled"))
                 end,
+            },
+            {
+                text = _("Underline remembered phrases"),
+                checked_func = function()
+                    return Config.get("mark_remembered")
+                end,
+                -- Nothing to draw on outside the reader, and an option that
+                -- does nothing is worse than no option.
+                enabled_func = function()
+                    return self.marks_widget ~= nil
+                end,
+                callback = function()
+                    Config.set("mark_remembered", not Config.get("mark_remembered"))
+                    -- The page is under the menu, so the marks appear or go
+                    -- when it closes; nothing is worth a refresh behind it.
+                    self:refreshMarks()
+                end,
                 separator = true,
             },
             {
@@ -735,6 +869,9 @@ function OfflineTranslate:addToMainMenu(menu_items)
                         if touchmenu_instance then
                             touchmenu_instance:updateItems()
                         end
+                        -- A phrase forgotten here stops being underlined, and
+                        -- the page underneath is about to be repainted.
+                        self:refreshMarks()
                     end)
                 end,
             },

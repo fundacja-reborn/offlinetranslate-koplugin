@@ -39,6 +39,31 @@ register("util", {
         text = text:gsub("%s%s+", " ")
         return text
     end,
+    -- The real one folds case through utf8proc, so it handles "Śmierć". This
+    -- one is ASCII-only, which is why nothing in the tests asks it to fold a
+    -- non-ASCII capital: a stub that pretended otherwise would make a green run
+    -- a lie about the one thing this function exists for.
+    stringLower = function(str) return str and str:lower() end,
+    -- Copied from frontend/util.lua: it decides how both the page and the
+    -- remembered phrases are cut into words, so the two have to agree here the
+    -- same way they do on a device. Separators come back along with the words.
+    splitToWords = function(text)
+        local words = {}
+        local from = 1
+        while from <= #text do
+            local start, stop = text:find("[%s%p]+", from)
+            if not start then
+                words[#words + 1] = text:sub(from)
+                break
+            end
+            if start > from then
+                words[#words + 1] = text:sub(from, start - 1)
+            end
+            words[#words + 1] = text:sub(start, stop)
+            from = stop + 1
+        end
+        return words
+    end,
     splitToChars = function(text)
         local chars = {}
         for char in text:gmatch("[%z\1-\127\194-\244][\128-\191]*") do

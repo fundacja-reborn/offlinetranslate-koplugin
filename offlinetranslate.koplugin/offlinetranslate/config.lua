@@ -43,6 +43,10 @@ local DEFAULTS = {
     -- selection stops opening the menu KOReader opens, and someone who never
     -- asked for that would read it as the reader breaking.
     auto_translate = false,
+    -- Off, and for the same reason: this one changes what a page looks like,
+    -- which is the definition of a regression for a reader who never asked for
+    -- it. Nobody who leaves it alone can tell the feature exists.
+    mark_remembered = false,
     -- Seconds. Loopback answers at once when the server is up, so a short
     -- connect timeout keeps "nothing is listening" quick to report, while the
     -- total budget still covers a model load on the first request.

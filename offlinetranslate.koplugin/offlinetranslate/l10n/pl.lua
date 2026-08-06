@@ -49,6 +49,9 @@ return {
     ["Remember translations"] = "Zapamiętuj tłumaczenia",
     ["Clear remembered translations (%1)"] = "Wyczyść zapamiętane tłumaczenia (%1)",
 
+    -- Marking remembered phrases in the text
+    ["Underline remembered phrases"] = "Podkreślaj zapamiętane frazy",
+
     -- The list of remembered translations
     ["Remembered translations (%1)"] = "Zapamiętane tłumaczenia (%1)",
     ["Remembered translations"] = "Zapamiętane tłumaczenia",

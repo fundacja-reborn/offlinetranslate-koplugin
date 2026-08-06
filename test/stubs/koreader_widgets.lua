@@ -26,14 +26,31 @@ register("device", {
     input = { group = { Back = { "Back" } } },
 })
 
-register("ffi/blitbuffer", { COLOR_WHITE = "white" })
+register("ffi/blitbuffer", { COLOR_WHITE = "white", COLOR_DARK_GRAY = "dark_gray" })
 
 register("ui/size", {
     border = { window = 1 },
     margin = { default = 5 },
     padding = { default = 5, small = 2, large = 10 },
     radius = { window = 7 },
+    line = { thin = 1, medium = 1, thick = 2 },
 })
+
+-- The base every paintable widget extends. Only markswidget.lua needs it, and
+-- only to exist: what it paints is a smoke test, not a check in here.
+local Widget = {}
+function Widget:extend(subclass)
+    subclass = subclass or {}
+    subclass.extend = self.extend
+    subclass.new = self.new
+    return setmetatable(subclass, { __index = self })
+end
+function Widget:new(o)
+    o = o or {}
+    setmetatable(o, { __index = self })
+    return o
+end
+register("ui/widget/widget", Widget)
 
 register("ui/font", {
     getFace = function(_self, _name, size) return { size = size or 20 } end,
