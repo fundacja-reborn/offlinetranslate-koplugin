@@ -77,4 +77,10 @@ return {
     ["The translation server sent an unexpected response."] =
         "Serwer tłumaczeń zwrócił nieoczekiwaną odpowiedź.",
     ["The translation server reported an error."] = "Serwer tłumaczeń zgłosił błąd.",
+
+    -- What to do about it, when there is something to do
+    ["Check that the translation app on this device is running and that its HTTP server is switched on."] =
+        "Sprawdź, czy aplikacja tłumacząca na tym urządzeniu działa i ma włączony serwer HTTP.",
+    ["Check that a translation server is running at that address and that this device can reach it."] =
+        "Sprawdź, czy pod tym adresem działa serwer tłumaczeń i czy to urządzenie może się z nim połączyć.",
 }

@@ -141,9 +141,9 @@ serve them over a local HTTP API:
 3. In its settings, under **Advanced**, enable the HTTP server. It listens on
    `127.0.0.1:5000` and stays bound to loopback unless you tell it otherwise.
 4. In KOReader: **Tools → Offline translate**, and set the two languages. The
-   plugin already points at that address out of the box; if anything is off,
-   "Test connection" says so, and a failed call offers to find the server for
-   you.
+   plugin already points at that address out of the box. If nothing answers
+   there, it says so and says what to check; if the server has moved to another
+   port, a failed call offers the one it finds instead.
 
 **After a reboot, the server needs starting once.** It runs as a foreground
 service with a notification, so leaving the app or closing it does not stop it -
