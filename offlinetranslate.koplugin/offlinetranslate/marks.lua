@@ -205,4 +205,45 @@ function Marks.locate(document, candidates)
     return located
 end
 
+--- Whether a point is inside a rectangle. Bounds inclusive at both ends, the
+-- way KOReader tests a tap against its own highlights (`inside_box`,
+-- readerhighlight.lua) - a finger landing on the edge of a phrase meant that
+-- phrase.
+local function inside(pos, box)
+    return box.x <= pos.x and pos.x <= box.x + box.w
+        and box.y <= pos.y and pos.y <= box.y + box.h
+end
+
+--- Marks under a point, shortest phrase first.
+--
+-- More than one can be under a finger: a reader who translated "the old man"
+-- and later "the old man and the sea" has both underlining the same words. The
+-- shortest goes first because that is the more specific of the two, and it is
+-- what a chooser should offer at the top.
+--
+-- @tparam table marks from `Marks.locate`
+-- @tparam table pos {x, y} in screen coordinates
+-- @treturn table marks under the point, possibly none
+function Marks.at(marks, pos)
+    local hit = {}
+    if not pos then
+        return hit
+    end
+    for _, mark in ipairs(marks or {}) do
+        for _, box in ipairs(mark.boxes) do
+            if inside(pos, box) then
+                hit[#hit + 1] = mark
+                break -- one phrase, however many lines it runs over
+            end
+        end
+    end
+    table.sort(hit, function(a, b)
+        if #a.text ~= #b.text then
+            return #a.text < #b.text
+        end
+        return a.text < b.text -- so the order never depends on where they came from
+    end)
+    return hit
+end
+
 return Marks
