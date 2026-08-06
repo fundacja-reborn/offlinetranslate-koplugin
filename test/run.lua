@@ -777,6 +777,31 @@ local Remembered = require("offlinetranslate/remembered")
 
 check("no entries, no rows", #Remembered.rows({}), 0)
 
+-- What the list narrows to. Ordered by Cache.list's rule (most recently used
+-- first) on the way in, so the sorting below is doing real work.
+local held = {
+    { text = "wizard or mage", key = "k1", source_lang = "en", target_lang = "pl" },
+    { text = "Od tego czasu", key = "k2", source_lang = "pl", target_lang = "en" },
+    { text = "a lonely village", key = "k3", source_lang = "en", target_lang = "pl" },
+    { text = "greatest voyager", key = "k4", source_lang = "en", target_lang = "pl" },
+}
+local shown, hidden = Remembered.visible(held, "en", "pl")
+check("only the pair being read", #shown, 3)
+check("and the rest is counted, not lost", hidden, 1)
+check("sorted, first", shown[1].text, "a lonely village")
+check("sorted, second", shown[2].text, "greatest voyager")
+check("sorted, last", shown[3].text, "wizard or mage")
+
+-- The three above are lower-case ASCII, where byte order and collation agree,
+-- so the order they come back in is a real check. Nothing here asserts where a
+-- capital or a diacritic lands: that is `strcoll` and a locale, and the stub is
+-- a byte comparison - a test of it would only be checking the stub.
+local everything, none_hidden = Remembered.visible(held, "en", "pl", true)
+check("asked for all pairs, everything is there", #everything, 4)
+check("and nothing is hidden", none_hidden, 0)
+check("a pair nobody has translated into shows nothing",
+    #Remembered.visible(held, "de", "fr"), 0)
+
 local one_pair = Remembered.rows({
     { text = "to wander", source_lang = "en", target_lang = "pl" },
     { text = "the mist", source_lang = "en", target_lang = "pl" },

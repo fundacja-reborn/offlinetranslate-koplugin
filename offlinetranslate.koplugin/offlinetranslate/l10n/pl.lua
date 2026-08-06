@@ -53,6 +53,8 @@ return {
     ["Remembered translations (%1)"] = "Zapamiętane tłumaczenia (%1)",
     ["Remembered translations"] = "Zapamiętane tłumaczenia",
     ["Learned"] = "Już umiem",
+    ["Show all language pairs (%1 more)"] = "Pokaż wszystkie pary językowe (jeszcze %1)",
+    ["All language pairs"] = "Wszystkie pary językowe",
 
     ["Testing connection…"] = "Testowanie połączenia…",
     ["Looking for a translation server…"] = "Szukanie serwera tłumaczeń…",
