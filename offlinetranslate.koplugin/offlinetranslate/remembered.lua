@@ -69,8 +69,13 @@ end
 -- fits: the translation first, the phrase it came from below it. A reader
 -- opening a row is answering their own question, so the answer goes on top.
 --
+-- The button says "Learned", not "Forget". Forgetting is what the plugin does;
+-- what the reader is doing is declaring they no longer need this one, which is
+-- the whole point of reading in a language you are still learning. The plugin's
+-- bookkeeping is not what a button should be named after.
+--
 -- @tparam table entry from `Cache.list`
--- @tparam function on_forget called after the reader chose to forget it
+-- @tparam function on_forget called after the reader said they know this one
 local function showEntry(entry, on_forget)
     -- Required here rather than at the top of the file: it belongs to KOReader,
     -- so its search path stays valid, and a reader who never opens the list
@@ -85,7 +90,7 @@ local function showEntry(entry, on_forget)
         add_default_buttons = true,
         buttons_table = {{
             {
-                text = _("Forget"),
+                text = _("Learned"),
                 callback = function()
                     UIManager:close(viewer)
                     on_forget()

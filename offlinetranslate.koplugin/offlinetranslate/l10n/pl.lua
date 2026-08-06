@@ -52,7 +52,7 @@ return {
     -- The list of remembered translations
     ["Remembered translations (%1)"] = "Zapamiętane tłumaczenia (%1)",
     ["Remembered translations"] = "Zapamiętane tłumaczenia",
-    ["Forget"] = "Zapomnij",
+    ["Learned"] = "Już umiem",
 
     ["Testing connection…"] = "Testowanie połączenia…",
     ["Looking for a translation server…"] = "Szukanie serwera tłumaczeń…",
