@@ -55,6 +55,7 @@ local count        -- entries, counted rather than recomputed
 local bytes        -- what those entries weigh, keys included
 local clock        -- monotonic, orders entries by last use
 local dirty        -- whether memory and disk disagree
+local generation   -- bumped whenever *which* phrases are held changes
 
 local function weigh(key, text)
     return #key + #text
@@ -71,6 +72,9 @@ local function load()
     entries = store:readSetting("entries") or {}
     clock = tonumber(store:readSetting("clock")) or 0
     dirty = false
+    -- Starts at one, not zero: anything caching a view of the cache can hold
+    -- zero as "nothing seen yet" and never mistake it for a generation.
+    generation = 1
 
     count, bytes = 0, 0
     for key, entry in pairs(entries) do
@@ -160,6 +164,7 @@ local function evict()
         entries[oldest_key] = nil
         count = count - 1
         dirty = true
+        generation = generation + 1
     end
 end
 
@@ -191,13 +196,17 @@ function Cache.put(key, text)
     load()
     local entry = entries[key]
     if entry then
-        bytes = bytes - #entry.text + #text
-        entry.text = text
+        if entry.text ~= text then
+            bytes = bytes - #entry.text + #text
+            entry.text = text
+            generation = generation + 1
+        end
     else
         entry = { text = text }
         entries[key] = entry
         count = count + 1
         bytes = bytes + weigh(key, text)
+        generation = generation + 1
     end
     clock = clock + 1
     entry.used = clock
@@ -211,6 +220,20 @@ end
 function Cache.count()
     load()
     return count
+end
+
+--- A number that changes whenever *which* phrases are held changes.
+--
+-- What it is for: anything that derives something expensive from the cache -
+-- the index behind marking phrases on the page - needs to know when its view
+-- has gone stale, and comparing whole tables would cost more than the work it
+-- saves. Reading an entry does not count, because it changes the eviction order
+-- and nothing about what is remembered.
+--
+-- @treturn int
+function Cache.generation()
+    load()
+    return generation
 end
 
 --- Everything the cache holds, most recently used first.
@@ -264,6 +287,7 @@ function Cache.remove(key)
     entries[key] = nil
     count = count - 1
     dirty = true
+    generation = generation + 1
     return true
 end
 
@@ -276,6 +300,7 @@ function Cache.clear()
     load()
     entries, count, bytes = {}, 0, 0
     dirty = true
+    generation = generation + 1
     Cache.flush()
 end
 
