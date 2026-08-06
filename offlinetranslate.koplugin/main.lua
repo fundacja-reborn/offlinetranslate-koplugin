@@ -21,6 +21,7 @@ local BubbleWidget = require("offlinetranslate/bubblewidget")
 local Cache = require("offlinetranslate/cache")
 local Config = require("offlinetranslate/config")
 local Errors = require("offlinetranslate/errors")
+local Remembered = require("offlinetranslate/remembered")
 local Translator = require("offlinetranslate/translator")
 local _ = require("offlinetranslate/i18n")
 
@@ -718,6 +719,24 @@ function OfflineTranslate:addToMainMenu(menu_items)
                     Config.set("cache_enabled", not Config.get("cache_enabled"))
                 end,
                 separator = true,
+            },
+            {
+                text_func = function()
+                    return T(_("Remembered translations (%1)"), Cache.count())
+                end,
+                enabled_func = function()
+                    return Cache.count() > 0
+                end,
+                keep_menu_open = true,
+                callback = function(touchmenu_instance)
+                    -- Both items below and above count the entries in their own
+                    -- labels, and forgetting a few is the point of opening this.
+                    Remembered.show(function()
+                        if touchmenu_instance then
+                            touchmenu_instance:updateItems()
+                        end
+                    end)
+                end,
             },
             {
                 text_func = function()

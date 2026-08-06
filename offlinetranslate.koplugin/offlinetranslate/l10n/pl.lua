@@ -48,6 +48,12 @@ return {
     ["Test connection"] = "Testuj połączenie",
     ["Remember translations"] = "Zapamiętuj tłumaczenia",
     ["Clear remembered translations (%1)"] = "Wyczyść zapamiętane tłumaczenia (%1)",
+
+    -- The list of remembered translations
+    ["Remembered translations (%1)"] = "Zapamiętane tłumaczenia (%1)",
+    ["Remembered translations"] = "Zapamiętane tłumaczenia",
+    ["Forget"] = "Zapomnij",
+
     ["Testing connection…"] = "Testowanie połączenia…",
     ["Looking for a translation server…"] = "Szukanie serwera tłumaczeń…",
     ["Found %1 at %2. Use it instead?"] = "Znaleziono %1 pod adresem %2. Użyć go zamiast tego?",
