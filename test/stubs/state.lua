@@ -23,4 +23,9 @@ return {
     --- What the plugin builds its settings path out of. Nothing is written
     -- there: the LuaSettings stub keeps settings in memory.
     settings_dir = os.getenv("TMPDIR") or "/tmp",
+    --- What the plugin builds an export path out of. This one is a real
+    -- directory holding a real file for the length of one test: the export is
+    -- the only thing in the plugin that writes with `io`, and a stub for that
+    -- would only be a test of the stub.
+    data_dir = os.getenv("TMPDIR") or "/tmp",
 }

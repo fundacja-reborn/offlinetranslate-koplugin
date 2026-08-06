@@ -59,6 +59,12 @@ return {
     ["Show all language pairs (%1 more)"] = "Pokaż wszystkie pary językowe (jeszcze %1)",
     ["All language pairs"] = "Wszystkie pary językowe",
 
+    -- Export to a file
+    ["Export remembered translations"] = "Eksportuj zapamiętane tłumaczenia",
+    ["No remembered translations from %1 to %2."] = "Brak zapamiętanych tłumaczeń z %1 na %2.",
+    ["Saved %1 → %2 to:"] = "Zapisano %1 → %2 do:",
+    ["Could not save %1."] = "Nie udało się zapisać %1.",
+
     ["Testing connection…"] = "Testowanie połączenia…",
     ["Looking for a translation server…"] = "Szukanie serwera tłumaczeń…",
     ["Found %1 at %2. Use it instead?"] = "Znaleziono %1 pod adresem %2. Użyć go zamiast tego?",

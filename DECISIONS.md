@@ -263,7 +263,39 @@ checked by hand instead.
 **Cost.** The stubs have to be kept honest against KOReader's real API. A stub
 that quietly drifts turns a green run into a lie.
 
-## 18. AGPL-3.0-or-later
+## 18. Exporting is two tab-separated columns, and nothing else
+
+**Decision.** "Export remembered translations" writes the current language pair
+to `clipboard/offlinetranslate-<source>-<target>.tsv`: two columns, tab
+separated, no header row, no dates, no language columns. The file is replaced on
+every export.
+
+**Why tabs.** A phrase carries a comma far more often than it carries a tab, so
+a TSV needs no quoting rules at all - taking tabs and newlines out of a field is
+the whole of the escaping, and a quoting bug in a file somebody imports once and
+trusts afterwards is expensive. Anki expects a tab by default, which is what
+makes "export to CSV" and "export to Anki" one feature instead of two.
+
+**Why two columns.** Anki maps columns onto the fields of a note. A third column
+of language codes arrives as a third field, and the two-field note everybody
+starts with then either refuses the file or fills the wrong side of the card.
+The pair goes in the file name, where nothing has to parse it.
+
+**Why one pair.** A deck holding both directions at once asks the wrong question
+half the time.
+
+**Why no dates.** The cache holds none: `used` is a counter that orders
+evictions, not a clock. Adding one would change the format of a file that
+released versions already write, for a column nobody asked for.
+
+**Rejected.** An `.apkg` file - a zip around a SQLite database, two dependencies
+this plugin does not have. And writing each translation into the KOReader
+highlight instead, which would let the core exporter carry it away for free to
+nine destinations: it edits somebody's annotations, which is the class of thing
+this plugin promised not to touch, and it would still miss every translation
+made without creating a highlight, which is most of them.
+
+## 19. AGPL-3.0-or-later
 
 **Decision.** The same licence as KOReader, which is what code loaded into its
 process has to be. `LICENSE` stays the canonical AGPL text, byte for byte, with
