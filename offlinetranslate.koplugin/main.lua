@@ -331,6 +331,27 @@ function OfflineTranslate:refreshMarks()
         return
     end
     self.marks_widget.marks = Marks.locate(self.document, candidates)
+    self:restoreSelection()
+end
+
+--- Puts back a selection that locating the marks wiped off the page.
+--
+-- Searching for a phrase makes crengine highlight it, and clearing that up
+-- takes the reader's own selection with it - crengine has one selection, not
+-- one per caller. It matters in exactly one place, and that place is the most
+-- visible one there is: a phrase translated a moment ago, whose bubble is about
+-- to come up beside the selection it is about.
+function OfflineTranslate:restoreSelection()
+    local selected = self.ui.highlight and self.ui.highlight.selected_text
+    if not selected or not selected.pos0 or not selected.pos1 then
+        return
+    end
+    if not self.ui.rolling or type(self.document.getTextFromXPointers) ~= "function" then
+        return
+    end
+    -- The third argument is what draws it, the way KOReader redraws a selection
+    -- it has moved (`ReaderHighlight:updateHighlight`).
+    self.document:getTextFromXPointers(selected.pos0, selected.pos1, true)
 end
 
 --- Text the reader can currently see, or nil when this document cannot say.

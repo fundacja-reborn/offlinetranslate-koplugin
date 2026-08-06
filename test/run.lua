@@ -857,8 +857,11 @@ check("and the caller is told the list was cut", truncated, true)
 
 -- Placing the phrases. The fake document answers the way crengine does: hits
 -- carry xpointers, and a range that is not on screen has no rectangles.
-local searches = {}
+local searches, selection_cleared = {}, false
 local fake_document = {
+    -- crengine highlights whatever findText finds, so the fake counts the calls
+    -- that have to be cleaned up after.
+    clearSelection = function() selection_cleared = true end,
     findText = function(_self, pattern, _origin, _direction, _ci, _page, _regex, max_hits)
         searches[#searches + 1] = { pattern = pattern, max_hits = max_hits }
         if pattern == "the mist" then
@@ -884,6 +887,10 @@ check("and it knows which phrase it is", located[1].text, "the mist")
 check("the search is bounded by the count from the page", searches[2].max_hits, 2)
 check("a hit that is not on screen is dropped, not drawn at a guess",
     located[2], nil)
+-- Searching is not free of traces: crengine highlights what it finds, so the
+-- last phrase asked for would sit there looking selected under a plugin whose
+-- whole business is a quieter kind of mark.
+check("what the searching highlighted is cleared again", selection_cleared, true)
 
 -- Which phrase is under a finger. Two of them can be: a reader who translated
 -- "the mist" and later "the mist rose" has both underlining the same words.

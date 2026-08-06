@@ -180,6 +180,13 @@ end
 -- the visible one (KOReader's own search says so and loops past them), and an
 -- off-screen range simply has no boxes.
 --
+-- **Searching leaves a mark of its own.** crengine highlights what `findText`
+-- finds - that is how KOReader's own search shows its results, and
+-- `CreDocument` lists the call among those that "may have crengine do native
+-- highlight or unhighlight". Asking for several phrases therefore leaves the
+-- last one looking selected, in a plugin whose whole business here is a much
+-- quieter kind of mark. What this function dirties, it cleans.
+--
 -- @tparam table document the KOReader document
 -- @tparam table candidates from `Marks.candidates`
 -- @treturn table list of {text, entry, boxes}
@@ -202,6 +209,9 @@ function Marks.locate(document, candidates)
             end
         end
     end
+    -- Unconditional: any of the searches above may have left a phrase
+    -- highlighted, including one that yielded no rectangles.
+    document:clearSelection()
     return located
 end
 
