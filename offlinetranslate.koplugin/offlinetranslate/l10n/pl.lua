@@ -80,6 +80,8 @@ return {
 
     ["127.0.0.1 is this device itself: the server is an app on this reader, not one on the network."] =
         "127.0.0.1 to samo to urządzenie: serwer jest aplikacją na czytniku, nie maszyną w sieci.",
+    ["Cancel"] = "Anuluj",
+    ["OK"] = "OK",
 
     -- What to do about it, when there is something to do
     ["Check that the translation app on this device is running and that its HTTP server is switched on."] =
