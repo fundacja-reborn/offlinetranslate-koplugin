@@ -126,8 +126,10 @@ reflowable formats, not in PDF.
 
 ## Requirements
 
-KOReader, and a translation server answering on loopback. The plugin never asks
-to turn on Wi-Fi: it only ever talks to `127.0.0.1`.
+KOReader, and a translation server answering on loopback. `127.0.0.1` is the
+device itself: the server is an app running on the same reader, not a machine
+somewhere else, which is why the plugin never asks to turn on Wi-Fi and why your
+text has nowhere to go.
 
 ### On an e-ink reader (Android)
 
@@ -138,24 +140,29 @@ serve them over a local HTTP API:
 1. Install it from
    [F-Droid](https://f-droid.org/packages/dev.davidv.translator).
 2. Open it and download the language packs you need.
-3. In its settings, under **Advanced**, enable the HTTP server. It listens on
-   `127.0.0.1:5000` and stays bound to loopback unless you tell it otherwise.
+3. In its settings, under **Advanced**, turn on **"Enable LibreTranslate
+   compatible HTTP server"**. It listens on `127.0.0.1:5000` and stays bound to
+   loopback unless you tell it otherwise.
 4. In KOReader: **Tools → Offline translate**, and set the two languages. The
    plugin already points at that address out of the box. If nothing answers
    there, it says so and says what to check; if the server has moved to another
    port, a failed call offers the one it finds instead.
 
-**After a reboot, the server needs starting once.** It runs as a foreground
-service with a notification, so leaving the app or closing it does not stop it -
-restarting the device does. Translator brings the server back when its own
-process starts, and after a reboot nothing starts that process on its own. So
-either open the app once each time you restart the reader, or let the system do
-it: allow Translator to launch at startup in whatever your device calls its
-auto-start settings, and, if your device is aggressive about closing background
-apps, exempt it from battery optimisation too.
+**The server lasts as long as Translator's process does.** It runs as a
+foreground service with a notification, so switching to KOReader or going back
+to the home screen leaves it running. Two things stop it: restarting the reader,
+and swiping Translator away in the recent-apps list, which kills the process and
+takes the notification with it. If that notification is gone, so is the server.
 
-Nothing breaks if you forget. The plugin says it cannot reach the server, at
-which point starting the app is all it takes.
+Translator starts the server when its own process starts, and after a reboot
+nothing starts that process on its own. So either open the app once after each
+restart, or let the system do it: allow Translator to launch at startup in
+whatever your device calls its auto-start settings, and, if your device is
+aggressive about closing background apps, exempt it from battery optimisation
+too.
+
+Nothing breaks if you forget. The plugin says it cannot reach the server and
+what to check, and opening the app is all it takes.
 
 ### On a desktop, for development
 

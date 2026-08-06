@@ -1004,6 +1004,14 @@ function OfflineTranslate:addToMainMenu(menu_items)
                 text_func = function()
                     return T(_("Server address: %1"), BD.ltr(Config.getEndpoint()))
                 end,
+                -- The address says loopback to anyone who already knows what
+                -- loopback is, and says nothing to everyone else - who are the
+                -- people this plugin is for. A long press is where KOReader
+                -- keeps that kind of answer, and the input dialog cannot carry
+                -- it: `InputContainer:onInput` passes title, input, hint, type
+                -- and buttons through, and drops anything else.
+                help_text = _(
+                    "127.0.0.1 is this device itself: the server is an app on this reader, not one on the network."),
                 tap_input_func = function()
                     return {
                         title = _("Server address"),
