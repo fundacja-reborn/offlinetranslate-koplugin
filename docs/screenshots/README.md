@@ -17,6 +17,11 @@ in the README because GitHub strips `style` from HTML in markdown, and a white
 screenshot on a white page has no edge otherwise. Grey rather than black so it
 reads on a dark theme too. Match it when adding a new screenshot.
 
+`settings.png` and `export.png` are cropped to the menu before any of that
+(`-crop 1264x1300+0+0 +repage`, first in the command). The page under a menu is
+not what those two are about, and every book that shows on screen is a book to
+name below.
+
 Two books appear on screen.
 
 *Saturnin* by Zdeněk Jirotka, in Leszek Engelking's Polish translation -
@@ -39,6 +44,7 @@ translator is named alongside the author.
 | `marked-phrases.png` | phrases looked up before, underlined where they turn up again, and one of them tapped |
 | `remembered-list.png` | everything remembered for the pair being read, alphabetically |
 | `settings.png` | everything the plugin can be configured to do |
+| `export.png` | where a file of remembered translations went, said in full |
 | `selection-action.png` | the setting that skips the selection menu |
 | `tools-menu.png` | where the plugin sits in KOReader's tools menu |
 

@@ -132,6 +132,10 @@ the message that follows, because it is not somewhere you would guess.
 Exporting again replaces the file rather than growing it: what you get is a copy
 of what the plugin remembers now.
 
+<img src="docs/screenshots/export.png" alt="The plugin's menu with a message
+over it: Saved en to pl to, followed by the full path of the file, ending in
+koreader/clipboard/offlinetranslate-en-pl.tsv" width="380">
+
 Only the pair you are reading goes in, deliberately. A deck holding both
 directions at once asks you the wrong question half the time; switch the pair
 and export again for a second file.
@@ -226,7 +230,8 @@ cache.
 <img src="docs/screenshots/settings.png" alt="The plugin's settings: the two
 languages, the server address, what a multi-word selection does, a connection
 test, whether translations are remembered, whether remembered phrases are
-underlined, and the list of them with a count" width="380">
+underlined, the list of them with a count, an item that exports them and one
+that clears them" width="380">
 
 The two language items list what the server itself reports it can do, asked
 fresh each time they are opened. That is deliberate: language packs are
