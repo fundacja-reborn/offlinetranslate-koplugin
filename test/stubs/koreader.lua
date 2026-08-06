@@ -83,7 +83,13 @@ register("util", {
     end,
 })
 
-register("ui/bidi", { ltr = function(str) return str end })
+register("ui/bidi", {
+    ltr = function(str) return str end,
+    -- The real one reorders the parts of a path for a right-to-left interface.
+    -- In a left-to-right one it hands back what it was given, which is what the
+    -- tests read.
+    filepath = function(path) return path end,
+})
 
 register("ffi/util", {
     template = function(str, ...)
@@ -101,6 +107,9 @@ register("ffi/util", {
 
 register("datastorage", {
     getSettingsDir = function() return state.settings_dir end,
+    -- Where an export lands. The real one is the data directory made absolute;
+    -- KOReader creates the `clipboard` subdirectory under it at startup.
+    getFullDataDir = function() return state.data_dir end,
 })
 
 -- LuaSettings, with the one behaviour the cache is built around: what has been

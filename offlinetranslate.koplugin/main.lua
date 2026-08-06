@@ -23,6 +23,7 @@ local BubbleWidget = require("offlinetranslate/bubblewidget")
 local Cache = require("offlinetranslate/cache")
 local Config = require("offlinetranslate/config")
 local Errors = require("offlinetranslate/errors")
+local Export = require("offlinetranslate/export")
 local Marks = require("offlinetranslate/marks")
 local MarksWidget = require("offlinetranslate/markswidget")
 local Remembered = require("offlinetranslate/remembered")
@@ -1089,6 +1090,22 @@ function OfflineTranslate:addToMainMenu(menu_items)
                 end,
             },
             {
+                text = _("Export remembered translations"),
+                -- No count of its own, unlike the two items around it. Theirs
+                -- is the whole cache and this one writes a single language
+                -- pair, so the number here would differ from the number above
+                -- it - and counting a pair means walking every entry on every
+                -- redraw of the menu, to print a figure that would read as
+                -- entries having gone missing.
+                enabled_func = function()
+                    return Cache.count() > 0
+                end,
+                keep_menu_open = true,
+                callback = function()
+                    self:exportRemembered()
+                end,
+            },
+            {
                 text_func = function()
                     return T(_("Clear remembered translations (%1)"), Cache.count())
                 end,
@@ -1253,6 +1270,48 @@ function OfflineTranslate:connectionReport(info)
             info.source_lang, info.target_lang))
     end
     return table.concat(lines, "\n")
+end
+
+--- Writes what is remembered for the current pair to a file on the device.
+--
+-- The current pair, and the same rows the list shows: a deck of phrases running
+-- in mixed directions is broken by definition, and an export that disagreed
+-- with the list one tap away would be a second answer to the same question.
+--
+-- The path is in the message because a reader has no file manager in front of
+-- them, and a file they cannot find is a file that was not written.
+function OfflineTranslate:exportRemembered()
+    local source_lang = Config.get("source_lang")
+    local target_lang = Config.get("target_lang")
+    local rows = Remembered.visible(Cache.list(), source_lang, target_lang)
+    if #rows == 0 then
+        -- Reachable with a cache that is not empty: everything in it belongs to
+        -- another pair. That is a sentence the reader needs, not an empty file.
+        UIManager:show(InfoMessage:new{
+            text = T(_("No remembered translations from %1 to %2."), source_lang, target_lang),
+            icon = "notice-warning",
+        })
+        return
+    end
+
+    local path = Export.path(source_lang, target_lang)
+    local written, err = Export.write(path, Export.serialize(rows))
+    if not written then
+        logger.warn("offlinetranslate: could not write", path, "-", err)
+        UIManager:show(InfoMessage:new{
+            -- The reason comes from the operating system and is not translated.
+            -- It is also the only thing telling a full device apart from a
+            -- directory somebody deleted, which is why it is shown at all.
+            text = T(_("Could not save %1."), BD.filepath(path)) .. (err and "\n" .. err or ""),
+            icon = "notice-warning",
+        })
+        return
+    end
+
+    UIManager:show(InfoMessage:new{
+        text = T(_("Saved %1 → %2 to:"), source_lang, target_lang) .. "\n" .. BD.filepath(path),
+        icon = "notice-info",
+    })
 end
 
 return OfflineTranslate

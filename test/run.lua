@@ -837,6 +837,61 @@ check("including the second", two_pairs[2].mandatory, "de → pl")
 check("the entry travels with the row, so a tap knows what it opened",
     two_pairs[2].entry.text, "eine Heide")
 
+-- Writing what is remembered out to a file -------------------------------------
+
+local Export = require("offlinetranslate/export")
+
+-- Escaping is the whole of the format: a tab would open a column and a newline
+-- a row, and both are things a translation can come back holding.
+check("a tab cannot open a column", Export.field("half\tway"), "half way")
+check("a newline cannot open a row", Export.field("half\nway"), "half way")
+check("whitespace collapses the way the cache keys it",
+    Export.field("  half \t\n way  "), "half way")
+check("a comma is not a separator here, and stays", Export.field("well, yes"), "well, yes")
+check("text with nothing to escape is untouched", Export.field("wędrować"), "wędrować")
+check("a field that is not there is empty, not an error", Export.field(nil), "")
+
+check("one entry, one row of two columns",
+    Export.serialize({ { text = "to wander", translated = "wędrować" } }),
+    "to wander\twędrować\n")
+check("one row per entry, in the order they were given",
+    Export.serialize({
+        { text = "the mist", translated = "mgła" },
+        { text = "to wander", translated = "wędrować" },
+    }),
+    "the mist\tmgła\nto wander\twędrować\n")
+check("nothing to write is an empty file, not a blank line", Export.serialize({}), "")
+
+check("the language pair is in the name, because it is not in the file",
+    Export.filename("en", "pl"), "offlinetranslate-en-pl.tsv")
+-- Codes come from the settings file, and that can be edited by hand.
+check("a language code cannot name a path", Export.filename("../etc", "pl"),
+    "offlinetranslate-___etc-pl.tsv")
+check("written where KOReader's own exporter writes",
+    Export.path("en", "pl"):find("/clipboard/offlinetranslate-en-pl.tsv", 1, true) ~= nil, true)
+
+-- The one part of the plugin that writes with `io`, so the one part checked
+-- against a real file. Everything above this is arithmetic on strings.
+local export_path = state.data_dir .. "/offlinetranslate-export-test.tsv"
+local exported, export_err = Export.write(export_path, "to wander\twędrować\n")
+check("writing says it worked", exported, true)
+check("and has nothing to report", export_err, nil)
+local exported_file = io.open(export_path, "r")
+check("the file holds what was serialized, byte for byte",
+    exported_file and exported_file:read("*a"), "to wander\twędrować\n")
+if exported_file then exported_file:close() end
+
+-- Exporting twice is a copy of what is remembered now, never a growing log.
+Export.write(export_path, "the mist\tmgła\n")
+exported_file = io.open(export_path, "r")
+check("a second export replaces the first",
+    exported_file and exported_file:read("*a"), "the mist\tmgła\n")
+if exported_file then exported_file:close() end
+os.remove(export_path)
+
+check("a directory that is not there is reported, not raised",
+    Export.write(state.data_dir .. "/no-such-directory/x.tsv", "x"), nil)
+
 -- Marking remembered phrases on the page --------------------------------------
 
 local Marks = require("offlinetranslate/marks")

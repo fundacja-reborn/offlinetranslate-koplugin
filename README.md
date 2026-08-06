@@ -116,6 +116,26 @@ gone, so phrases from a book you have finished are still there to clear out.
 translations, subtitled en to pl, with nine English phrases in alphabetical
 order and a last row reading Show all language pairs, 9 more" width="380">
 
+### Taking the list somewhere else
+
+**Tools → Offline translate → Export remembered translations** writes what is
+remembered for the pair you are reading into a tab-separated file, in the same
+directory KOReader's own exporter writes to:
+
+```
+koreader/clipboard/offlinetranslate-en-pl.tsv
+```
+
+Two columns, phrase and translation, which is what Anki imports into a
+two-field note - no add-on, no conversion, nothing to set. The full path is in
+the message that follows, because it is not somewhere you would guess.
+Exporting again replaces the file rather than growing it: what you get is a copy
+of what the plugin remembers now.
+
+Only the pair you are reading goes in, deliberately. A deck holding both
+directions at once asks you the wrong question half the time; switch the pair
+and export again for a second file.
+
 ### What it will not do
 
 Matching is literal. "the old man" is not recognized in "the old men", and a
