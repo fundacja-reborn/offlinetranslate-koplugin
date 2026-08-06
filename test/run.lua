@@ -389,6 +389,20 @@ check("message bad_response", Errors.message("bad_response", context),
 check("message unknown code", Errors.message(nil, nil),
     "The translation server sent an unexpected response.")
 
+-- The hint is the fresh-install case: nothing is listening because nothing was
+-- ever started. It stays off every other code, where "ask the server" is all
+-- anyone could say.
+check("hint unreachable on loopback",
+    Errors.hint("unreachable", context):find("this device is running", 1, true) ~= nil, true)
+check("hint unreachable off device",
+    Errors.hint("unreachable", { endpoint = "http://192.168.1.10:5000" })
+        :find("at that address", 1, true) ~= nil, true)
+check("hint without an endpoint assumes this device",
+    Errors.hint("unreachable", nil):find("this device is running", 1, true) ~= nil, true)
+for _, code in ipairs({ "timeout", "model_missing", "server_error", "bad_response" }) do
+    check("no hint for " .. code, Errors.hint(code, context), nil)
+end
+
 -- Every message has a Polish translation, and keeps its placeholders.
 I18n.setLanguage("pl")
 check("catalog language", I18n.getLanguage(), "pl")
@@ -400,6 +414,10 @@ for _, code in ipairs({ "unreachable", "timeout", "model_missing", "server_error
     elseif code == "model_missing" then
         check("pl message keeps langs", message:find("en") ~= nil and message:find("pl") ~= nil, true)
     end
+end
+for _, endpoint in ipairs({ "http://127.0.0.1:5001", "http://192.168.1.10:5000" }) do
+    check("pl hint translated: " .. endpoint,
+        Errors.hint("unreachable", { endpoint = endpoint }):find("Check that", 1, true) == nil, true)
 end
 I18n.setLanguage("en")
 

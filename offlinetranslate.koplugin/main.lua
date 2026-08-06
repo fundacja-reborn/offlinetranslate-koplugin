@@ -675,8 +675,17 @@ function OfflineTranslate:showFailure(opts)
         return
     end
 
+    -- Nothing was found to offer, so this dialog is the whole answer the reader
+    -- gets - and on a fresh install it is the first thing the plugin ever says.
+    -- Naming the address is not enough there: what is missing is a server, and
+    -- the message has to say so.
+    local text = Errors.message(opts.err, context)
+    local hint = Errors.hint(opts.err, context)
+    if hint then
+        text = text .. "\n\n" .. hint
+    end
     UIManager:show(InfoMessage:new{
-        text = Errors.message(opts.err, context),
+        text = text,
         icon = "notice-warning",
         dismiss_callback = opts.on_dismiss,
     })
