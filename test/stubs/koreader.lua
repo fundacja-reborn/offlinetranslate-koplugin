@@ -92,6 +92,11 @@ register("ffi/util", {
             return tostring(args[tonumber(index)] or "")
         end))
     end,
+    -- The real one is C `strcoll`, which folds case and diacritics by locale.
+    -- This is a byte comparison, so the tests can check *that* the list is
+    -- sorted and never *how* a locale collates - pretending otherwise here
+    -- would make a green run a claim nobody verified.
+    strcoll = function(a, b) return a < b end,
 })
 
 register("datastorage", {
