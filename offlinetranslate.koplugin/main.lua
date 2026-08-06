@@ -39,6 +39,14 @@ local OfflineTranslate = WidgetContainer:extend{
 -- no local model will translate in a time worth waiting for.
 local MAX_SELECTION_CHARS = 1000
 
+--- The sentence somebody needs when they look at "Server address" and see what
+-- reads like a network setting. One msgid, shown in two places: the dialog
+-- where the address is edited, and long-press help. A function rather than a
+-- constant because `_()` resolves against the language in force when it runs.
+local function addressHelp()
+    return _("127.0.0.1 is this device itself: the server is an app on this reader, not one on the network.")
+end
+
 --- Provider ids are stable keys in the settings file; these are what the reader
 -- sees. "LibreTranslate" is a product name and stays untranslated.
 local function providerName(provider)
@@ -1004,22 +1012,13 @@ function OfflineTranslate:addToMainMenu(menu_items)
                 text_func = function()
                     return T(_("Server address: %1"), BD.ltr(Config.getEndpoint()))
                 end,
-                -- The address says loopback to anyone who already knows what
-                -- loopback is, and says nothing to everyone else - who are the
-                -- people this plugin is for. A long press is where KOReader
-                -- keeps that kind of answer, and the input dialog cannot carry
-                -- it: `InputContainer:onInput` passes title, input, hint, type
-                -- and buttons through, and drops anything else.
-                help_text = _(
-                    "127.0.0.1 is this device itself: the server is an app on this reader, not one on the network."),
-                tap_input_func = function()
-                    return {
-                        title = _("Server address"),
-                        input = Config.getEndpoint(),
-                        callback = function(input)
-                            self:setEndpoint(input)
-                        end,
-                    }
+                -- Long-press help stays for the reader who goes looking, but it
+                -- cannot be the only place this is said: finding it means
+                -- already suspecting it is there. The dialog carries the same
+                -- sentence, in front of everyone who opens the address.
+                help_text_func = addressHelp,
+                callback = function()
+                    self:editEndpoint()
                 end,
             },
             {
@@ -1125,6 +1124,49 @@ function OfflineTranslate:genSelectionActionItems()
         }
     end
     return items
+end
+
+--- Opens the address for editing, with the sentence explaining what that
+-- address is above the field.
+--
+-- Built here rather than handed to `tap_input_func`, which is what this was:
+-- `InputContainer:onInput` passes title, input, hint, type and buttons through
+-- and drops everything else, so a description was not reachable that way. The
+-- shape is the one core plugins use for the same job (`kosync.koplugin`), and
+-- the menu still closes behind it, exactly as it did before.
+function OfflineTranslate:editEndpoint()
+    local InputDialog = require("ui/widget/inputdialog")
+    local dialog
+    dialog = InputDialog:new{
+        title = _("Server address"),
+        description = addressHelp(),
+        input = Config.getEndpoint(),
+        buttons = {
+            {
+                {
+                    text = _("Cancel"),
+                    id = "close",
+                    callback = function()
+                        UIManager:close(dialog)
+                    end,
+                },
+                {
+                    text = _("OK"),
+                    is_enter_default = true,
+                    callback = function()
+                        local input = dialog:getInputText()
+                        -- Closed first: what follows can be a warning about an
+                        -- address off this device, and it must not come up
+                        -- behind a keyboard.
+                        UIManager:close(dialog)
+                        self:setEndpoint(input)
+                    end,
+                },
+            },
+        },
+    }
+    UIManager:show(dialog)
+    dialog:onShowKeyboard()
 end
 
 --- Stores the endpoint of the currently selected provider, refusing anything
