@@ -121,6 +121,11 @@ page.** From then on, every dictionary lookup you make is counted. Nothing about
 looking a word up changes: the same long press, the same popup, the same
 dictionaries. The plugin is only listening.
 
+<img src="docs/screenshots/words-submenu.png" alt="A submenu titled Underline
+them on the page, with a checkbox, an item reading Underline after: Every word
+you look up, and three more: Words underlined now, Import from KOReader's lookup
+history, and Clear looked-up words" width="380">
+
 By default a word is underlined once you have looked it up **twice**. One lookup
 is curiosity; the second one means the word already got past you once, and that
 is the one worth marking. **Underline after** changes it - every lookup, or
@@ -131,6 +136,15 @@ so raising the setting hides marks and lowering it brings them back.
 Tapping an underlined word opens the dictionary, exactly as holding it would.
 The popup carries **Learned** when the word is one the plugin is marking, and
 that takes its underline out of every book at once.
+
+<img src="docs/screenshots/learned-in-dictionary.png" alt="A dictionary
+definition of the word meanwhile over a page of an English novel, with the
+buttons Add to vocabulary builder, Highlight, Wikipedia, Search, Close, and
+Learned at the bottom" width="380">
+
+That is KOReader's own dictionary popup, with one button added to it - which is
+also why the vocabulary builder is still sitting there above ours. The plugin
+listens for lookups; it does not intercept them.
 
 Turn it on and there will be nothing underlined for a while, because nothing has
 been counted yet. **Import from KOReader's lookup history** fixes that: KOReader

@@ -369,6 +369,15 @@ is actually underlining. Without it the two kinds of mark would not behave
 alike - a tapped phrase offers "Learned" in its bubble and a tapped word would
 offer nothing.
 
+**A word is underlined the moment it crosses the threshold**, on the page its
+definition is open over, and without asking the document anything. A full
+refresh would search, and searching ends in `clearSelection`, which would take
+the highlight that lookup is about with it. No search is needed: the word is the
+one under the reader's finger, and the gesture that asked for the definition has
+already worked out its rectangles - `ReaderHighlight` is still holding them. The
+mark is added to the page as it stands and replaced by the real one at the next
+page event.
+
 **Cost, accepted knowingly.** More marks on a page means more taps intercepted
 before they can turn it. The threshold is the mitigation, and it is in the
 reader's hands.

@@ -659,19 +659,73 @@ end
 -- nothing is counted too. The threshold sorts that out: a mistyped or
 -- mis-tapped word is not one anybody looks up twice.
 --
--- **Counting is all that happens here.** Working out the marks again would mean
--- searching the document from inside KOReader's own dictionary lookup, and
--- searching clears the selection the lookup is about - the plugin can put that
--- back (`restoreSelection`), but doing it underneath a popup that is in the
--- middle of being built is a good way to break a path this plugin promises not
--- to touch. A word that crosses the threshold is therefore underlined from the
--- next page on, not on the page where its definition is still open. The reader
--- is looking at the definition; the underline is for the next time.
+-- **Nothing is searched for here.** Recomputing the marks would mean searching
+-- the document from inside KOReader's own dictionary lookup, and searching
+-- clears the selection that lookup is about. The word that just crossed the
+-- threshold needs no searching anyway: it is the one under the reader's finger,
+-- and the gesture that asked for the definition has already worked out where it
+-- is. See `markLookedUpWord`.
 function OfflineTranslate:onWordLookedUp(word)
     if not Config.get("mark_looked_up") or type(word) ~= "string" then
         return
     end
-    Lookups.record(Config.get("source_lang"), word)
+    local count = Lookups.record(Config.get("source_lang"), word)
+    -- Exactly on the crossing. Below it there is nothing to draw, above it the
+    -- word is already underlined, and the count only ever rises by one.
+    if count == Config.getLookupThreshold() then
+        self:markLookedUpWord(word)
+    end
+end
+
+--- Underlines a word the moment it earns it, without asking the document.
+--
+-- The alternative is a full refresh, which searches - and `Marks.locate` ends in
+-- `clearSelection`, which would take the highlight the dictionary lookup is
+-- about with it. Here that work is not needed: `ReaderHighlight` is still
+-- holding the selection it made for this lookup, rectangles included, and those
+-- rectangles are in screen coordinates already for the documents this feature
+-- runs on (`ReaderView:pageToScreenTransform` hands a rolling document's back
+-- unchanged).
+--
+-- The mark is added to the page as it stands rather than recomputed, so the
+-- underline is there when the popup closes over it. It lives until the next page
+-- event, when the index is rebuilt from the tally - the lookup moved
+-- `Lookups.generation`, so that is guaranteed to happen.
+--
+-- The word looked up through a tap on an existing mark never reaches here: it
+-- was already past the threshold. And a lookup with no selection behind it -
+-- from the file manager, or typed in - simply gets nothing to draw, which is
+-- correct, because there is no page to draw it on.
+function OfflineTranslate:markLookedUpWord(word)
+    local marks = self.marks_widget and self.marks_widget.marks
+    if not marks and not self.marks_widget then
+        return
+    end
+    local selected = self.ui.highlight and self.ui.highlight.selected_text
+    local boxes = selected and selected.sboxes
+    if not boxes or #boxes == 0 or not selected.text then
+        return
+    end
+    local text = Marks.normalize(word)
+    -- The selection is what the reader dragged over; the word is what the
+    -- dictionary was asked. They differ when KOReader tidied one into the other,
+    -- and rectangles from a different word would underline the wrong thing.
+    if Marks.normalize(util.cleanupSelectedText(selected.text)) ~= text then
+        return
+    end
+    local lang = Config.get("source_lang")
+    marks = marks or {}
+    marks[#marks + 1] = {
+        text = text,
+        kind = "word",
+        entry = {
+            key = Lookups.key(lang, word),
+            lang = lang,
+            text = word,
+        },
+        boxes = boxes,
+    }
+    self.marks_widget.marks = marks
 end
 
 --- What to translate instead of opening the selection menu, or nil to let the

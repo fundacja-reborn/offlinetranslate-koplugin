@@ -1252,5 +1252,76 @@ check("unless the list holds more than one language, which matters more",
     many_languages[2].mandatory, "pl")
 check("...and then no row shows a count", many_languages[1].mandatory, "en")
 
+-- Underlining a word the moment it crosses the threshold -----------------------
+
+-- `Lookups` here is the instance main.lua holds: it was required before the
+-- reload above, which is what makes these two agree about what has been counted.
+local function readerLookingAt(selected_text)
+    local widget = { marks = nil }
+    return setmetatable({
+        marks_widget = widget,
+        ui = { highlight = { selected_text = selected_text } },
+    }, { __index = OfflineTranslate }), widget
+end
+
+local function marksAfterLookingUp(word, selected_text)
+    local reader, widget = readerLookingAt(selected_text)
+    reader:onWordLookedUp(word)
+    return widget.marks or {}
+end
+
+local on_screen = { { x = 100, y = 200, w = 80, h = 20 } }
+Config.set("mark_looked_up", true)
+Config.set("source_lang", "en")
+Config.set("lookup_threshold", 2)
+
+Lookups.clear()
+check("the first lookup underlines nothing",
+    #marksAfterLookingUp("wander", { text = "wander", sboxes = on_screen }), 0)
+check("but it is counted", Lookups.countAtLeast(1), 1)
+
+-- No searching happens here: the rectangles are the ones the gesture that asked
+-- for the definition already worked out.
+local crossed = marksAfterLookingUp("wander", { text = "wander", sboxes = on_screen })
+check("the second underlines it there and then", #crossed, 1)
+check("where the selection already was", crossed[1].boxes[1].x, 100)
+check("as a word, so a tap opens the dictionary", crossed[1].kind, "word")
+check("and it knows which tally row to forget",
+    crossed[1].entry.key, Lookups.key("en", "wander"))
+
+check("a word already past the threshold is not marked twice",
+    #marksAfterLookingUp("wander", { text = "wander", sboxes = on_screen }), 0)
+
+-- The rectangles belong to what the reader dragged over. If KOReader tidied
+-- that into a different word, they would underline the wrong thing.
+Lookups.clear()
+Lookups.record("en", "mist")
+check("rectangles from another word are not used",
+    #marksAfterLookingUp("mist", { text = "the mist rose", sboxes = on_screen }), 0)
+
+-- A lookup from the file manager, or typed in, has no page behind it.
+Lookups.clear()
+Lookups.record("en", "mist")
+check("no selection, nothing to draw and nothing to crash on",
+    #marksAfterLookingUp("mist", nil), 0)
+Lookups.clear()
+Lookups.record("en", "mist")
+check("a selection with no rectangles either",
+    #marksAfterLookingUp("mist", { text = "mist", sboxes = {} }), 0)
+
+-- At a threshold of one there is no waiting: the first lookup marks it.
+Config.set("lookup_threshold", 1)
+Lookups.clear()
+check("with the threshold at one, the first lookup is the crossing",
+    #marksAfterLookingUp("wander", { text = "wander", sboxes = on_screen }), 1)
+
+-- The promise the feature makes when it is off.
+Config.set("mark_looked_up", false)
+Lookups.clear()
+marksAfterLookingUp("wander", { text = "wander", sboxes = on_screen })
+check("switched off, nothing is counted at all", Lookups.count(), 0)
+Config.set("mark_looked_up", true)
+Config.set("lookup_threshold", 2)
+
 print(string.format("%d checks, %d failures", checks, failures))
 os.exit(failures == 0 and 0 or 1)
