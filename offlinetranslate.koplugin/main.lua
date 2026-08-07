@@ -12,6 +12,7 @@ single words stay with the built-in dictionaries.
 local BD = require("ui/bidi")
 local ConfirmBox = require("ui/widget/confirmbox")
 local Device = require("device")
+local Event = require("ui/event")
 local Geom = require("ui/geometry")
 local InfoMessage = require("ui/widget/infomessage")
 local UIManager = require("ui/uimanager")
@@ -24,6 +25,8 @@ local Cache = require("offlinetranslate/cache")
 local Config = require("offlinetranslate/config")
 local Errors = require("offlinetranslate/errors")
 local Export = require("offlinetranslate/export")
+local LookedUp = require("offlinetranslate/lookedup")
+local Lookups = require("offlinetranslate/lookups")
 local Marks = require("offlinetranslate/marks")
 local MarksWidget = require("offlinetranslate/markswidget")
 local Remembered = require("offlinetranslate/remembered")
@@ -109,6 +112,47 @@ local function languageMenuText(setting)
     return T(_("Translate into: %1"), label)
 end
 
+--- What importing KOReader's lookup history actually does, for the reader who
+-- long-presses the item. A function rather than a constant for the reason
+-- `addressHelp` is one: `_()` resolves against the language in force when it
+-- runs, not when the file loads.
+local function importHelp()
+    return _("KOReader records every dictionary lookup. Importing counts those as if the plugin had been watching.")
+end
+
+--- How a lookup threshold reads. Sentences rather than a bare number: "2" in a
+-- menu says nothing about what it counts, and this setting is the one a reader
+-- will come back to change once they have seen what a page looks like.
+local function lookupThresholdName(threshold)
+    if threshold == 1 then
+        return _("Every word you look up")
+    end
+    return T(_("Looking it up %1 times"), threshold)
+end
+
+--- Words that are underlined at the threshold in force.
+local function markedWordCount()
+    return Lookups.countAtLeast(Config.getLookupThreshold())
+end
+
+--- KOReader's own record of every dictionary lookup, or nil when there is none.
+--
+-- Read, never written. This is core's file (`ReaderDictionary` opens it the same
+-- way), it holds `{word, book_title, time}` per lookup, and a reader who turned
+-- lookup history off simply has nothing here - which is not an error, only an
+-- import with nothing in it.
+local function readLookupHistory()
+    local DataStorage = require("datastorage")
+    local LuaData = require("luadata")
+    local history = LuaData:open(
+        DataStorage:getSettingsDir() .. "/lookup_history.lua", "LookupHistory")
+    local list = history and history:readSetting("lookup_history")
+    if type(list) ~= "table" or #list == 0 then
+        return nil
+    end
+    return list
+end
+
 --- Names of what a finished multi-word selection does, in menu order. The
 -- stored setting is a boolean; these are what the reader sees.
 local function selectionActionName(auto)
@@ -126,7 +170,69 @@ function OfflineTranslate:init()
         self:addToHighlightDialog()
         self:installAutoTranslate()
         self:installMarks()
+        self:installDictButton()
     end
+end
+
+--- Puts "Learned" in the dictionary popup, for the words this plugin marks.
+--
+-- `ReaderDictionary:addToDictButtons` is KOReader's documented way for a plugin
+-- to add one (`dictquicklookup.lua`, "Dictionary button extension API"), and the
+-- way `vocabbuilder.koplugin` adds its own. `conditional` keeps it out of the
+-- button customization menu, which is right: this is not a button a reader
+-- would go looking for, it is one that appears on the words they marked.
+--
+-- Without it the two kinds of mark would not behave alike - a tapped phrase
+-- offers "Learned" in its bubble, and a tapped word would offer nothing.
+function OfflineTranslate:installDictButton()
+    local dictionary = self.ui.dictionary
+    if not dictionary or type(dictionary.addToDictButtons) ~= "function" then
+        logger.warn("offlinetranslate: ReaderDictionary:addToDictButtons is gone,",
+            "a looked-up word cannot be marked as learned from its definition")
+        return
+    end
+    dictionary:addToDictButtons({
+        id = "offlinetranslate_learned",
+        text = _("Learned"),
+        conditional = true,
+        show_func = function(dict_popup)
+            return self:markedWord(dict_popup and dict_popup.word) ~= nil
+        end,
+        callback = function(dict_popup)
+            local mark = self:markedWord(dict_popup and dict_popup.word)
+            if not mark then
+                return
+            end
+            -- Written through, unlike forgetting from the list: that happens in
+            -- runs and flushes when the list closes, while this is one word and
+            -- the reader is going straight back to reading.
+            Lookups.remove(mark.entry.key)
+            Lookups.flush()
+            dict_popup:onClose()
+            self:refreshMarks()
+            -- The popup was sitting beside the word, not over it, so closing it
+            -- does not repaint the underline that has to disappear.
+            self:repaintMarkArea(mark.boxes)
+        end,
+    })
+end
+
+--- A word that is currently underlined on the page, or nil for any other.
+--
+-- Asked of the marks on the page rather than of the tally: the button belongs on
+-- words this plugin has put an underline under, and a word merely looked up
+-- twice in another language is not one of them.
+function OfflineTranslate:markedWord(word)
+    if type(word) ~= "string" or word == "" then
+        return nil
+    end
+    local text = Marks.normalize(word)
+    for _, mark in ipairs(self.marks_widget and self.marks_widget.marks or {}) do
+        if mark.kind == "word" and mark.text == text then
+            return mark
+        end
+    end
+    return nil
 end
 
 --- Puts the layer that underlines remembered phrases on the page.
@@ -259,8 +365,17 @@ function OfflineTranslate:chooseMark(marks)
     UIManager:show(dialog)
 end
 
---- Shows what a marked phrase means, with the way to stop marking it.
+--- Shows what a marked phrase means, or what a marked word means.
+--
+-- Both answer the same question - "what was this, again?" - and a reader should
+-- not have to remember which kind of mark they are looking at to know what a tap
+-- will do. The answers come from different places because the plugin translates
+-- phrases and has never translated a word: for a word the dictionary is asked,
+-- exactly as a long press would ask it.
 function OfflineTranslate:showMark(mark)
+    if mark.kind == "word" then
+        return self:lookUpMark(mark)
+    end
     local entry = mark.entry
     self:showResult({
         text = entry.text,
@@ -279,6 +394,19 @@ function OfflineTranslate:showMark(mark)
             self:repaintMarkArea(mark.boxes)
         end,
     })
+end
+
+--- Hands a marked word to KOReader's dictionaries.
+--
+-- The same event a long press ends in, with the same arguments: the word is
+-- already clean, so `is_sane` is true, and the rectangles let `DictQuickLookup`
+-- place itself without covering the word it is about
+-- (`dictquicklookup.lua`, `word_boxes`).
+--
+-- Nothing here reaches into the dictionary path. The popup that comes up is the
+-- one a reader gets by holding the word, down to which dictionaries answer.
+function OfflineTranslate:lookUpMark(mark)
+    self.ui:handleEvent(Event:new("LookupWord", mark.text, true, mark.boxes))
 end
 
 --- Repaints just the lines a mark was on.
@@ -315,7 +443,9 @@ function OfflineTranslate:refreshMarks()
     if not self.marks_widget then
         return
     end
-    if not Config.get("mark_remembered") then
+    local mark_phrases = Config.get("mark_remembered")
+    local mark_words = Config.get("mark_looked_up")
+    if not mark_phrases and not mark_words then
         self.marks_widget.marks = nil
         self.marks_index = nil
         return
@@ -323,14 +453,27 @@ function OfflineTranslate:refreshMarks()
 
     local source_lang = Config.get("source_lang")
     local target_lang = Config.get("target_lang")
-    local generation = Cache.generation()
+    local threshold = Config.getLookupThreshold()
+    -- Two tallies, so two generations. Added rather than compared one by one:
+    -- either of them moving has to rebuild the index, and a sum says that in
+    -- one number. Both only ever count up, so the sum does too.
+    local generation = (mark_phrases and Cache.generation() or 0)
+        + (mark_words and Lookups.generation() or 0)
     if not self.marks_index
         or self.marks_generation ~= generation
         or self.marks_source ~= source_lang
-        or self.marks_target ~= target_lang then
-        self.marks_index = Marks.buildIndex(Cache.list(), source_lang, target_lang)
+        or self.marks_target ~= target_lang
+        or self.marks_threshold ~= threshold
+        or self.marks_phrases ~= mark_phrases
+        or self.marks_words ~= mark_words then
+        self.marks_index = Marks.buildIndex(
+            mark_phrases and Cache.list() or {},
+            mark_words and Lookups.list(threshold) or {},
+            source_lang, target_lang)
         self.marks_generation = generation
         self.marks_source, self.marks_target = source_lang, target_lang
+        self.marks_threshold = threshold
+        self.marks_phrases, self.marks_words = mark_phrases, mark_words
     end
 
     local text = self:visiblePageText()
@@ -488,6 +631,7 @@ end
 function OfflineTranslate:onCloseDocument()
     self:removeAutoTranslate()
     Cache.flush()
+    Lookups.flush()
 end
 
 --- Where the cache reaches the disk. KOReader broadcasts this before suspending
@@ -496,6 +640,38 @@ end
 -- rewriting the whole file once per translated phrase.
 function OfflineTranslate:onFlushSettings()
     Cache.flush()
+    Lookups.flush()
+end
+
+--- Counts a word the reader looked up in a dictionary.
+--
+-- `ReaderDictionary:stardictLookup` broadcasts this for every lookup it makes,
+-- which is how `vocabbuilder.koplugin` collects the same words. Being a listener
+-- is the whole design: the dictionary path is not touched, not wrapped and not
+-- overridden, and a reader who never turns this on cannot tell the plugin is
+-- listening, because it is not.
+--
+-- **Returns nothing, deliberately.** An event handler that returns true stops
+-- the event reaching the modules after it, and one of those is the vocabulary
+-- builder.
+--
+-- The word arrives as the dictionary was asked for it, so a lookup that found
+-- nothing is counted too. The threshold sorts that out: a mistyped or
+-- mis-tapped word is not one anybody looks up twice.
+--
+-- **Counting is all that happens here.** Working out the marks again would mean
+-- searching the document from inside KOReader's own dictionary lookup, and
+-- searching clears the selection the lookup is about - the plugin can put that
+-- back (`restoreSelection`), but doing it underneath a popup that is in the
+-- middle of being built is a good way to break a path this plugin promises not
+-- to touch. A word that crosses the threshold is therefore underlined from the
+-- next page on, not on the page where its definition is still open. The reader
+-- is looking at the definition; the underline is for the next time.
+function OfflineTranslate:onWordLookedUp(word)
+    if not Config.get("mark_looked_up") or type(word) ~= "string" then
+        return
+    end
+    Lookups.record(Config.get("source_lang"), word)
 end
 
 --- What to translate instead of opening the selection menu, or nil to let the
@@ -1066,6 +1242,16 @@ function OfflineTranslate:addToMainMenu(menu_items)
                     -- when it closes; nothing is worth a refresh behind it.
                     self:refreshMarks()
                 end,
+            },
+            {
+                -- A submenu where marking phrases is one line, because this one
+                -- is four decisions rather than a switch: whether to mark words
+                -- at all, how stubborn a word has to be, which ones are marked
+                -- now, and where the first batch comes from.
+                text = _("Words you looked up"),
+                sub_item_table_func = function()
+                    return self:genLookedUpItems()
+                end,
                 separator = true,
             },
             {
@@ -1124,6 +1310,130 @@ function OfflineTranslate:addToMainMenu(menu_items)
             },
         },
     }
+end
+
+--- The submenu behind "Words you looked up".
+--
+-- The toggle is the only item that needs a page to draw on; the rest are about
+-- the tally, which is worth looking at and clearing from the file manager too.
+function OfflineTranslate:genLookedUpItems()
+    return {
+        {
+            text = _("Underline them on the page"),
+            checked_func = function()
+                return Config.get("mark_looked_up")
+            end,
+            -- Nothing to draw on outside the reader, and an option that does
+            -- nothing is worse than no option.
+            enabled_func = function()
+                return self.marks_widget ~= nil
+            end,
+            callback = function()
+                Config.set("mark_looked_up", not Config.get("mark_looked_up"))
+                self:refreshMarks()
+            end,
+            help_text = _("While this is off the plugin does not count what you look up at all."),
+        },
+        {
+            text_func = function()
+                return T(_("Underline after: %1"),
+                    lookupThresholdName(Config.getLookupThreshold()))
+            end,
+            sub_item_table = self:genLookupThresholdItems(),
+            separator = true,
+        },
+        {
+            text_func = function()
+                return T(_("Words underlined now (%1)"), markedWordCount())
+            end,
+            enabled_func = function()
+                return markedWordCount() > 0
+            end,
+            keep_menu_open = true,
+            callback = function(touchmenu_instance)
+                LookedUp.show(function()
+                    if touchmenu_instance then
+                        touchmenu_instance:updateItems()
+                    end
+                    self:refreshMarks()
+                end)
+            end,
+        },
+        {
+            text = _("Import from KOReader's lookup history"),
+            keep_menu_open = true,
+            callback = function(touchmenu_instance)
+                self:importLookupHistory(touchmenu_instance)
+            end,
+            help_text = importHelp(),
+        },
+        {
+            text_func = function()
+                return T(_("Clear looked-up words (%1)"), Lookups.count())
+            end,
+            enabled_func = function()
+                return Lookups.count() > 0
+            end,
+            keep_menu_open = true,
+            callback = function(touchmenu_instance)
+                Lookups.clear()
+                if touchmenu_instance then
+                    touchmenu_instance:updateItems()
+                end
+                self:refreshMarks()
+            end,
+        },
+    }
+end
+
+function OfflineTranslate:genLookupThresholdItems()
+    local items = {}
+    for i, threshold in ipairs(Config.getLookupThresholds()) do
+        items[i] = {
+            text = lookupThresholdName(threshold),
+            radio = true,
+            checked_func = function()
+                return Config.getLookupThreshold() == threshold
+            end,
+            callback = function()
+                Config.set("lookup_threshold", threshold)
+                self:refreshMarks()
+            end,
+        }
+    end
+    return items
+end
+
+--- Reads KOReader's own lookup history into the tally, and says what happened.
+--
+-- Confirmed first, because it is not reversible in the way the reader would
+-- expect: the words go in beside whatever is already there, and taking them out
+-- again means the list, a row at a time. The language it will stamp them with is
+-- in the question, since that is the part the plugin is guessing at.
+function OfflineTranslate:importLookupHistory(touchmenu_instance)
+    local lang = Config.get("source_lang")
+    UIManager:show(ConfirmBox:new{
+        text = T(_("Count every word in KOReader's lookup history as looked up in %1?"),
+            languageLabel(lang, Config.getLanguageName(lang))),
+        ok_text = _("Import"),
+        ok_callback = function()
+            local history = readLookupHistory()
+            if not history then
+                UIManager:show(InfoMessage:new{
+                    text = _("KOReader has no lookup history to import."),
+                })
+                return
+            end
+            local added, counted = Lookups.import(history, lang)
+            if touchmenu_instance then
+                touchmenu_instance:updateItems()
+            end
+            self:refreshMarks()
+            UIManager:show(InfoMessage:new{
+                text = T(_("Imported %1 lookups of %2 new words."), counted, added),
+            })
+        end,
+    })
 end
 
 function OfflineTranslate:genSelectionActionItems()

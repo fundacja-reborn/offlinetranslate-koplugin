@@ -29,6 +29,13 @@ Matching is literal. "stary człowiek" will not light up on "starego człowieka"
 there is no lemmatization here, and the value lands on short fixed expressions,
 which is also where a phrase translation helps a reader most.
 
+**Two kinds of mark, one pipeline.** Phrases come from the translation cache;
+single words come from the tally of dictionary lookups, which the plugin keeps
+without ever translating a word itself. They are indexed, found and placed by
+the same code, and differ in exactly two places: a word has to match a whole
+word rather than a run of letters inside one (below), and tapping it opens the
+dictionary rather than a translation (`main.lua`).
+
 @module offlinetranslate.marks
 --]]--
 
@@ -71,7 +78,7 @@ local function firstWord(text)
     end
 end
 
---- Builds the lookup used on every page: first word -> phrases starting with it.
+--- Builds the lookup used on every page: first word -> marks starting with it.
 --
 -- Narrowed to the configured source language, and to nothing else. In
 -- particular **not** to the endpoint, even though the cache key holds one:
@@ -80,30 +87,49 @@ end
 -- configured target wins, and failing that the one used most recently - which
 -- is why the list arrives in that order.
 --
+-- Words arrive already filtered by how many times they were looked up: the
+-- threshold is the reader's setting, and keeping it out of here leaves this
+-- function with one job. A word that is somehow also a remembered phrase loses
+-- to the phrase, which has a translation to show for itself.
+--
 -- @tparam table list from `Cache.list`
+-- @tparam table words from `Lookups.list`, already above the threshold
 -- @string source_lang configured source language
 -- @string target_lang configured target language
 -- @treturn table index
-function Marks.buildIndex(list, source_lang, target_lang)
+function Marks.buildIndex(list, words, source_lang, target_lang)
     local best = {}
     for _, entry in ipairs(list) do
         if entry.source_lang == source_lang then
             local text = Marks.normalize(entry.text)
             local kept = best[text]
             if not kept then
-                best[text] = entry
-            elseif entry.target_lang == target_lang and kept.target_lang ~= target_lang then
-                best[text] = entry
+                best[text] = { kind = "phrase", entry = entry }
+            elseif entry.target_lang == target_lang
+                and kept.entry.target_lang ~= target_lang then
+                best[text] = { kind = "phrase", entry = entry }
+            end
+        end
+    end
+    for _, word in ipairs(words or {}) do
+        if word.lang == source_lang then
+            local text = Marks.normalize(word.text)
+            if not best[text] then
+                best[text] = { kind = "word", entry = word }
             end
         end
     end
 
     local index = {}
-    for text, entry in pairs(best) do
+    for text, mark in pairs(best) do
         local first = firstWord(text)
         if first then
             index[first] = index[first] or {}
-            table.insert(index[first], { text = text, entry = entry })
+            table.insert(index[first], {
+                text = text,
+                kind = mark.kind,
+                entry = mark.entry,
+            })
         end
     end
     return index
@@ -126,39 +152,73 @@ local function occurrences(haystack, needle)
     end
 end
 
---- Remembered phrases that the page text contains.
+--- Marks that the page text contains.
 --
--- Each phrase is checked once however many times its first word occurs on the
+-- Each mark is checked once however many times its first word occurs on the
 -- page: without that, a phrase starting with "the" would be tested for every
 -- "the" on the page, which is work for nothing.
 --
+-- **A word has to be a whole word.** crengine has no such thing as a whole-word
+-- search - its flags cover diacritics, hyphens and spaces, and the only way
+-- past that is a regular expression, which costs more than this whole module.
+-- So a word gets two numbers instead of one. `count` is how many times the page
+-- holds it as a word, counted from the same tokens the index is keyed by, and
+-- it is what should end up underlined. `bound` is how many times the page holds
+-- those letters at all, "man" inside "human" included, and it is what the
+-- search has to be allowed to find before it gives up - because that is the
+-- order crengine will hand them over in.
+--
+-- Where the two agree there is nothing ambiguous on this page and `locate` can
+-- take every hit, which is the ordinary case and costs exactly what it did
+-- before. Where they differ, the hits have to be checked one by one.
+--
+-- Phrases keep a single number: a run of words with spaces in it is not going
+-- to turn up inside another word, and giving the shipped path a second
+-- codepath to be wrong in buys nothing.
+--
 -- @tparam table index from `Marks.buildIndex`
 -- @string page_text text of the visible page
--- @int[opt] limit phrases to return before giving up
--- @treturn table list of {text, entry, count}
+-- @int[opt] limit marks to return before giving up
+-- @treturn table list of {text, kind, entry, count, bound}
 -- @treturn bool whether the limit cut the list short
 function Marks.candidates(index, page_text, limit)
     limit = limit or LIMIT
     local haystack = Marks.normalize(page_text)
-    local seen, found = {}, {}
+    local pieces = util.splitToWords(haystack)
 
-    for _, piece in ipairs(util.splitToWords(haystack)) do
-        local bucket = isWord(piece) and index[piece]
+    -- One pass to learn what the page is made of, so a word's whole-word count
+    -- is a table lookup rather than a scan of the page per word.
+    local words_on_page = {}
+    for _, piece in ipairs(pieces) do
+        if isWord(piece) then
+            words_on_page[piece] = (words_on_page[piece] or 0) + 1
+        end
+    end
+
+    local seen, found = {}, {}
+    for _, piece in ipairs(pieces) do
+        local bucket = words_on_page[piece] and index[piece]
         if bucket then
             for _, mark in ipairs(bucket) do
                 if not seen[mark.text] then
                     seen[mark.text] = true
-                    local count = occurrences(haystack, mark.text)
+                    local bound = occurrences(haystack, mark.text)
+                    local count = bound
+                    if mark.kind == "word" then
+                        count = words_on_page[mark.text] or 0
+                    end
                     if count > 0 then
                         if #found >= limit then
                             logger.info("offlinetranslate: more than", limit,
-                                "remembered phrases on this page, marking the first", limit)
+                                "marks on this page, showing the first", limit)
                             return found, true
                         end
                         found[#found + 1] = {
                             text = mark.text,
+                            kind = mark.kind,
                             entry = mark.entry,
                             count = count,
+                            bound = bound,
                         }
                     end
                 end
@@ -168,17 +228,46 @@ function Marks.candidates(index, page_text, limit)
     return found, false
 end
 
---- Where those phrases are on screen.
+--- Whether a hit really is the word, and not the middle of a longer one.
 --
--- One search per phrase, bounded by the number of times the page text says it
--- occurs. That bound is the whole reason this is affordable: the search starts
--- at the current page and stops as soon as it has that many hits, so it never
--- leaves the page it was asked about.
+-- Asked of the document rather than worked out from the page text, because the
+-- page text cannot say which of several matches crengine handed back: a hit is
+-- a pair of xpointers, and the only way to learn what is around them is to ask
+-- what word covers the place they landed on. `getWordFromPosition` is the call
+-- a long press on a word makes, given the middle of the first rectangle.
+--
+-- The second argument keeps it from drawing a selection, and `locate` clears
+-- one anyway.
+local function isWholeWord(document, boxes, text)
+    if type(document.getWordFromPosition) ~= "function" then
+        return false
+    end
+    local box = boxes[1]
+    local found = document:getWordFromPosition({
+        x = box.x + box.w / 2,
+        y = box.y + box.h / 2,
+    }, true)
+    return found ~= nil and found.word ~= nil
+        and Marks.normalize(found.word) == text
+end
+
+--- Where those marks are on screen.
+--
+-- One search per mark, bounded by the number of times the page text says its
+-- letters occur. That bound is the whole reason this is affordable: the search
+-- starts at the current page and stops as soon as it has that many hits, so it
+-- never leaves the page it was asked about.
 --
 -- Hits that yield no rectangles are dropped rather than drawn at a guess.
 -- crengine may answer with an occurrence sitting on the page before or after
 -- the visible one (KOReader's own search says so and loops past them), and an
 -- off-screen range simply has no boxes.
+--
+-- A word whose letters also sit inside a longer word on this page is checked
+-- hit by hit, and only then; see `Marks.candidates` for why that case is the
+-- rare one. A document that cannot answer the question loses those marks rather
+-- than guessing at them - an underline in the wrong place reads as a bug, while
+-- a missing one reads as a word not looked up often enough.
 --
 -- **Searching leaves a mark of its own.** crengine highlights what `findText`
 -- finds - that is how KOReader's own search shows its results, and
@@ -189,19 +278,28 @@ end
 --
 -- @tparam table document the KOReader document
 -- @tparam table candidates from `Marks.candidates`
--- @treturn table list of {text, entry, boxes}
+-- @treturn table list of {text, kind, entry, boxes}
 function Marks.locate(document, candidates)
     local located = {}
     for _, mark in ipairs(candidates) do
+        local bound = mark.bound or mark.count
+        local ambiguous = bound > mark.count
         -- origin 0 (from the current page), forward, case-insensitive, no
         -- regex, no search flags - the arguments KOReader's own search uses.
-        local hits = document:findText(mark.text, 0, 0, true, nil, false, mark.count, 0)
+        local hits = document:findText(mark.text, 0, 0, true, nil, false, bound, 0)
+        local kept = 0
         for _, hit in ipairs(hits or {}) do
-            if hit.start then
+            -- Never more than the page says are there: a longer word can hold
+            -- the letters several times over, and the hits past the count
+            -- belong to occurrences this page does not have.
+            if hit.start and kept < mark.count then
                 local boxes = document:getScreenBoxesFromPositions(hit.start, hit["end"], true)
-                if boxes and #boxes > 0 then
+                if boxes and #boxes > 0
+                    and (not ambiguous or isWholeWord(document, boxes, mark.text)) then
+                    kept = kept + 1
                     located[#located + 1] = {
                         text = mark.text,
+                        kind = mark.kind,
                         entry = mark.entry,
                         boxes = boxes,
                     }

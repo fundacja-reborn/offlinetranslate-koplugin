@@ -39,6 +39,11 @@ would replace a good answer with a worse one.
 **Cost.** A hyphenated or apostrophed word is one word, and the plugin ignores
 it. That is the intended reading.
 
+**What this does not decide.** Translating a word and marking one are different
+things. The plugin still never translates a single word - but it does underline
+words the reader has looked up, which needs no translation at all, only the
+knowledge that the lookup happened. See 20.
+
 ## 3. Nothing that a reader already relies on is overridden
 
 **Decision.** No override of `Translator`, no change to the built-in "Translate"
@@ -304,3 +309,71 @@ the copyright holder named in `README.md` instead.
 **Why not in `LICENSE`.** GitHub identifies a licence by matching the file
 against a known template. Any added line breaks the match, and the repository
 then shows "Other" instead of "AGPL-3.0".
+
+## 20. Marked words come from watching the dictionary, never from taking it over
+
+**Decision.** Single words are underlined on the same terms as phrases, but the
+plugin learns about them by listening to `WordLookedUp` - the event
+`ReaderDictionary:stardictLookup` broadcasts for every lookup it makes. Nothing
+in the dictionary path is wrapped, overridden or replaced, and the handler
+returns nothing so the event carries on to whoever is next (the vocabulary
+builder, among others).
+
+**Why an event and not a translation.** Marking a word needs no translation,
+only the knowledge that the reader has looked it up before. That keeps 2 and 3
+intact: a long press still opens the dictionary it always opened, and the answer
+still comes from StarDict rather than from an NMT model asked to do a
+dictionary's job.
+
+**Why a threshold, and why it is a setting.** A word is underlined after being
+looked up N times, N = 2 by default. One lookup is curiosity; two is a word that
+has already defeated the reader once, which is the one worth marking. It is a
+setting - unlike the cache limit in 11 - because it is a number anybody can form
+an opinion about: its effect is visible on the very next page. It is also the
+dial that governs what this feature costs, since everything expensive here
+scales with how many marks land on a page.
+
+The tally counts every lookup from the first whatever the threshold is, so
+raising it hides marks and lowering it brings them straight back, without
+rewriting anything.
+
+**Nothing is counted while the feature is off.** Collecting a record of what
+somebody looks up against the day they might enable this would be the wrong
+instinct in a plugin whose first priority is that nothing leaves the device.
+
+**Why importing KOReader's history is a menu item.** With a threshold of two the
+feature shows nothing until the same word has been looked up twice since it was
+switched on, which reads as broken. KOReader's own `lookup_history.lua` already
+holds the answer, so it can be counted in - read only, never written. It is not
+automatic because that file records the word and the book title but not the
+language, so everything imported is stamped with the language configured at the
+time. The reader is the one who knows what they have been reading.
+
+**Whole words, which crengine cannot search for.** Its search flags cover
+diacritics, hyphens and spaces; there is no whole-word option short of a regular
+expression. So the page text supplies two numbers: how many times it holds the
+word as a word, and how many times it holds those letters at all - "man" inside
+"human" included. The second bounds the search, because that is the order
+crengine returns hits in; where the two disagree, each hit is checked with
+`getWordFromPosition`, which is the call a long press makes. Where they agree,
+which is the ordinary case, nothing extra is asked of the document.
+
+A document that cannot answer that question loses the ambiguous marks rather
+than guessing. An underline in the wrong place reads as a bug; a missing one
+reads as a word not looked up often enough.
+
+**"Learned" goes in the dictionary popup.** `ReaderDictionary:addToDictButtons`
+is a documented extension point for plugins, which is how `vocabbuilder` adds
+its own button; ours is `conditional`, so it appears only on words this plugin
+is actually underlining. Without it the two kinds of mark would not behave
+alike - a tapped phrase offers "Learned" in its bubble and a tapped word would
+offer nothing.
+
+**Cost, accepted knowingly.** More marks on a page means more taps intercepted
+before they can turn it. The threshold is the mitigation, and it is in the
+reader's hands.
+
+**Rejected.** Reading `vocabbuilder.koplugin`'s SQLite database, which holds the
+same words with review schedules on top. It is another plugin's schema, that
+plugin can be switched off, and coupling to it fails the question this project
+asks of every decision: does it survive the next KOReader release.

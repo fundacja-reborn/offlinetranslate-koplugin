@@ -29,6 +29,13 @@ local DEFAULT_ENDPOINTS = {
     libretranslate = "http://127.0.0.1:5000",
 }
 
+--- Steps offered for how many lookups make a word worth underlining. Four of
+-- them, not a number the reader types: the interesting range is small, and the
+-- difference between three and four is not something anybody can hold an
+-- opinion about, while the difference between "every word" and "only the
+-- stubborn ones" is the whole choice.
+local LOOKUP_THRESHOLDS = { 1, 2, 3, 5 }
+
 local DEFAULTS = {
     -- The one contract every local translation server speaks: the Translator
     -- app (F-Droid, dev.davidv.translator) serves it on 127.0.0.1:5000, which
@@ -47,6 +54,21 @@ local DEFAULTS = {
     -- which is the definition of a regression for a reader who never asked for
     -- it. Nobody who leaves it alone can tell the feature exists.
     mark_remembered = false,
+    -- Off, and with one more reason on top of the other two: while it is off
+    -- the plugin does not so much as count what the reader looks up in a
+    -- dictionary. Collecting that against the day they might want it would be
+    -- the wrong instinct in a plugin whose first priority is privacy.
+    mark_looked_up = false,
+    -- Lookups of the same word before it is underlined. Two, because one is
+    -- curiosity and two is a word that has already defeated the reader once.
+    --
+    -- A setting, unlike the cache limit next door, and the difference is
+    -- whether anybody can picture it: nobody has an intuition for 5000 entries,
+    -- while this one shows its effect on the very next page. It is also the dial
+    -- that decides how crowded a page gets, which is what everything else about
+    -- this feature costs - so it belongs to the reader rather than to a guess
+    -- made here.
+    lookup_threshold = 2,
     -- Seconds. Loopback answers at once when the server is up, so a short
     -- connect timeout keeps "nothing is listening" quick to report, while the
     -- total budget still covers a model load on the first request.
@@ -120,6 +142,33 @@ end
 function Config.getLanguageName(code)
     local names = store():readSetting("language_names")
     return names and names[code]
+end
+
+--- Lookups a word needs before it is underlined, in the menu's order.
+-- @treturn table list of integers; treat as read-only
+function Config.getLookupThresholds()
+    return LOOKUP_THRESHOLDS
+end
+
+--- How many lookups a word needs before it is underlined.
+--
+-- Guarded the way `getProvider` is, and against the same thing: a settings file
+-- edited by hand, or written by a version with other steps in this menu. A
+-- threshold of zero would underline every word in the book, which is not a
+-- setting anybody chose - so anything unrecognized falls back to the default
+-- rather than being used as it stands.
+--
+-- @treturn int one of `Config.getLookupThresholds()`
+function Config.getLookupThreshold()
+    local threshold = Config.get("lookup_threshold")
+    for _, known in ipairs(LOOKUP_THRESHOLDS) do
+        if known == threshold then
+            return threshold
+        end
+    end
+    logger.warn("offlinetranslate: unknown lookup threshold", threshold,
+        "- using", DEFAULTS.lookup_threshold)
+    return DEFAULTS.lookup_threshold
 end
 
 --- Selected provider, guarded against a settings file naming one this version

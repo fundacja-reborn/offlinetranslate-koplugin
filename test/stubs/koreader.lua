@@ -144,9 +144,31 @@ function LuaSettings:flush()
 end
 register("luasettings", LuaSettings)
 
+-- LuaData, which is how KOReader stores its own dictionary lookup history. Only
+-- ever read by the plugin, so only reading is stubbed - and it reads out of the
+-- same fake filesystem LuaSettings writes into, which is what lets a test put a
+-- history there and import it.
+local LuaData = {}
+function LuaData:open(path, name)
+    return setmetatable({ path = path, name = name, data = copy(state.files[path]) or {} },
+        { __index = LuaData })
+end
+function LuaData:readSetting(key) return self.data[key] end
+register("luadata", LuaData)
+
 register("socket", {
     skip = function(n, ...) return select(n + 1, ...) end,
 })
+
+-- Events are values that carry a name and its arguments; ReaderUI decides what
+-- happens to them. The plugin only ever makes one (to hand a marked word to the
+-- dictionaries), so that is all this needs to be.
+local Event = {}
+function Event:new(name, ...)
+    return setmetatable({ handler = "on" .. name, args = { ... } },
+        { __index = Event })
+end
+register("ui/event", Event)
 
 -- Enough of the widget layer to load main.lua and call the pure parts of it.
 local WidgetContainer = {}
