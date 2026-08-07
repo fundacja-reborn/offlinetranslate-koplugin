@@ -5,6 +5,13 @@ on:
     branches: [main]
   pull_request:
 
+  # When Actions itself is degraded, GitHub can drop run creation entirely: the
+  # push happens, no run is ever born, and the commit keeps no record of having
+  # been checked. Re-running an old run does not help - it re-checks the old
+  # commit. This is the way to ask for a run after the fact without pushing an
+  # empty commit to a protected branch.
+  workflow_dispatch:
+
 permissions:
   contents: read
 
