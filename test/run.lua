@@ -593,6 +593,143 @@ check("detached wrapper claims nothing", #translated_calls, 0)
 Config.set("auto_translate", false)
 check("setting cleared", Config.get("auto_translate"), false)
 
+-- Giving the selection back ---------------------------------------------------
+
+-- Every way out of a translation has to end with the selection handed back,
+-- because with "translate right away" nothing else can hand it back: the
+-- selection menu, whose dismissal is what clears a selection in KOReader, never
+-- opened. A selection nobody clears is not just a highlight left on the page -
+-- `hold_pos` outlives it, and `ReaderHighlight:onTap` then reads every later tap
+-- as one ending a long press and replays this translation instead of turning the
+-- page, for as long as the document stays open.
+
+local UIManager = require("ui/uimanager")
+local core_show = UIManager.show
+local popped_up = {}
+UIManager.show = function(_self, widget)
+    popped_up[#popped_up + 1] = widget
+    return widget
+end
+
+-- Trapper, reduced to the two decisions the plugin makes with it: the task runs
+-- (in-process here, not forked), and the reader can walk away from the wait.
+local trapper = { dismissed = false }
+package.loaded["ui/trapper"] = {
+    wrap = function(_self, task) return task() end,
+    dismissableRunInSubprocess = function(_self, task)
+        if trapper.dismissed then
+            return false
+        end
+        return true, task()
+    end,
+}
+
+local menu_opened
+-- A ReaderHighlight holding a selection, with the one thing that matters here:
+-- `clear` counted. `highlight_dialog` is set on purpose - KOReader leaves it
+-- pointing at a selection menu it has already closed (`ButtonDialog:onClose`
+-- nils nothing), and reading it as "a menu is open, it will clear this" is what
+-- made a bubble stop clearing anything at all.
+local function readerHolding(selected)
+    local cleared = 0
+    local highlight = {
+        selected_text = selected or { text = "father said", sboxes = mid_page },
+        highlight_dialog = { closed_but_still_pointed_at = true },
+        clear = function(this)
+            cleared = cleared + 1
+            this.selected_text = nil
+            this.hold_pos = nil
+        end,
+    }
+    menu_opened = 0
+    popped_up = {}
+    local selector = setmetatable({
+        ui = { highlight = highlight },
+        view = identity_view,
+        core_highlight_menu = function() menu_opened = menu_opened + 1 end,
+    }, { __index = OfflineTranslate })
+    return selector, highlight, function() return cleared end
+end
+
+local function bubbleAsShown(selector, highlight, auto)
+    selector:showTranslation({
+        text = "father said",
+        translated = "Ojciec powiedzia\197\130",
+        highlight = highlight,
+        auto = auto,
+        source_lang = "en",
+        target_lang = "pl",
+    })
+    return popped_up[#popped_up]
+end
+
+local selector, holding, clears = readerHolding()
+local result_bubble = bubbleAsShown(selector, holding, true)
+check("the translation went into a bubble", result_bubble ~= nil and result_bubble.fits, true)
+result_bubble:onClose()
+check("closing it clears the selection, whatever highlight_dialog says", clears(), 1)
+
+-- The way back to the menu is the one exit that must not clear: the menu that
+-- opens next is a menu about that selection.
+selector, holding, clears = readerHolding()
+bubbleAsShown(selector, holding, true):onButtonTap()
+check("the way back to the menu keeps the selection", clears(), 0)
+check("and opens the menu", menu_opened, 1)
+
+-- A bubble is not modal, so a long press can start a new selection while one is
+-- still open. Closing the older bubble then clears a selection it is not about.
+selector, holding, clears = readerHolding()
+local left_behind = bubbleAsShown(selector, holding, true)
+holding.selected_text = { text = "seemed to point out", sboxes = mid_page }
+left_behind:onClose()
+check("a bubble left behind does not clear a newer selection", clears(), 0)
+
+-- Walking away from the wait. Not the selection menu, unlike a failure: a tap
+-- that says "stop" is answered with the page. But the selection still goes.
+trapper.dismissed = true
+reset()
+Config.set("cache_enabled", false) -- straight past the cache, into the wait
+selector, holding, clears = readerHolding()
+selector:translateSelection("father said", holding, true)
+check("a cancelled translation does not leave the selection behind", clears(), 1)
+check("and does not answer a cancellation with a menu", menu_opened, 0)
+trapper.dismissed = false
+
+-- A failure is not the reader's doing, so it leads back to the menu that never
+-- opened rather than throwing away the words they selected.
+selector, holding, clears = readerHolding()
+selector:translateSelection("father said", holding, true)
+local failure = popped_up[#popped_up]
+check("an unreachable server is reported", failure ~= nil and failure.icon, "notice-warning")
+failure.dismiss_callback()
+check("dismissing it opens the menu that never opened", menu_opened, 1)
+check("and leaves the selection for that menu", clears(), 0)
+
+-- The same failure reached from the selection menu: that menu has closed,
+-- keeping the selection for a translation that is not coming.
+selector, holding, clears = readerHolding()
+selector:translateSelection("father said", holding)
+popped_up[#popped_up].dismiss_callback()
+check("a failure after the menu closed drops the selection", clears(), 1)
+check("without reopening a menu nobody asked for", menu_opened, 0)
+
+-- Refusing a selection outright is an exit like any other.
+selector, holding, clears = readerHolding()
+selector:translateSelection(string.rep("word ", 300), holding)
+popped_up[#popped_up].dismiss_callback()
+check("a selection too long to translate is not left behind", clears(), 1)
+
+-- And nothing here reaches into a reader that has no highlight module: the
+-- plugin runs in the file manager too.
+check("no highlight module, nothing to clear and nothing to crash on",
+    pcall(OfflineTranslate.releaseSelection, selector, nil), true)
+check("nor one that no longer answers to clear",
+    pcall(OfflineTranslate.releaseSelection, selector, { selected_text = nil }), true)
+
+Config.set("cache_enabled", true)
+UIManager.show = core_show
+package.loaded["ui/trapper"] = nil
+
 -- Looking for a server after an unreachable ----------------------------------
 
 local LIBRE_AT_5000 = "GET http://127.0.0.1:5000/languages"
