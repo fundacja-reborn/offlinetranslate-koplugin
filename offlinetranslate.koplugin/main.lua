@@ -765,6 +765,44 @@ function OfflineTranslate:showSelectionMenu()
     end
 end
 
+--- Lets go of a selection this plugin took over, when nothing else will.
+--
+-- KOReader hands a selection to whatever the reader chose to do with it, and
+-- that thing owns it from then on: `hold_pos` and `selected_text` live until
+-- somebody calls `ReaderHighlight:clear`. Every core path ends in that call.
+-- This plugin has to as well, and in more places than is obvious, because it
+-- takes over `onShowHighlightMenu` - the very dialog whose `tap_close_callback`
+-- would otherwise do the clearing never opens.
+--
+-- A selection left behind is not only a highlight nobody asked for: `hold_pos`
+-- outlives it, and `ReaderHighlight:onTap` reads a tap while `hold_pos` is set
+-- as a tap ending a long press, so it hands every later tap back to
+-- `onHoldRelease`. Taps stop turning pages and start replaying the last
+-- translation instead, for as long as the document stays open.
+--
+-- **Identity, not `highlight.highlight_dialog`.** Reading that field as "a menu
+-- is open, it will clear this" is what core's own translation does, and it is
+-- safe there only because that path runs with the menu still open underneath.
+-- Nothing nils it when the reader taps the menu away - `ButtonDialog:onClose`
+-- runs `tap_close_callback` and closes the widget, and the field goes on
+-- pointing at it - so a plugin that trusts it stops clearing anything at all
+-- after the first dismissed selection menu.
+--
+-- @tparam table highlight the ReaderHighlight instance
+-- @tparam[opt] table selection the selection this call is about; when given,
+-- nothing is cleared unless it is still the one on screen
+function OfflineTranslate:releaseSelection(highlight, selection)
+    if not highlight or type(highlight.clear) ~= "function" then
+        return
+    end
+    -- A selection made since is somebody else's, and clearing it would wipe a
+    -- highlight the reader is in the middle of.
+    if selection ~= nil and highlight.selected_text ~= selection then
+        return
+    end
+    highlight:clear()
+end
+
 --- Translates a selection and shows the result.
 --
 -- The result goes into a bubble over the selection, so the sentence it came
@@ -786,12 +824,34 @@ end
 -- @bool[opt] retried true when this run follows a server the plugin found
 -- itself, so it does not go looking for another one
 function OfflineTranslate:translateSelection(text, highlight, auto, retried)
+    -- Held so that every way out of here can hand the selection back, and so
+    -- that one made in the meantime is never mistaken for it. See
+    -- `releaseSelection` for what a selection nobody hands back does to taps.
+    local selection = highlight and highlight.selected_text
+    -- Where a failed translation leaves the reader. In auto mode the selection
+    -- menu never opened and is still owed to them; otherwise it opened, closed
+    -- keeping the selection for a translation that is not coming, and nothing
+    -- else is going to take that selection back.
+    local abandon = function()
+        if auto then
+            self:showSelectionMenu()
+        else
+            self:releaseSelection(highlight, selection)
+        end
+    end
+
     local length = selectionLength(text)
     if length > MAX_SELECTION_CHARS then
         UIManager:show(InfoMessage:new{
             text = T(_("The selection is too long: %1 characters, the limit is %2."),
                 length, MAX_SELECTION_CHARS),
             icon = "notice-warning",
+            -- Reachable from the selection menu only - auto mode hands a
+            -- selection this long back to the menu instead of claiming it -
+            -- and that menu has closed, keeping the selection for this.
+            dismiss_callback = function()
+                self:releaseSelection(highlight, selection)
+            end,
         })
         return
     end
@@ -820,7 +880,13 @@ function OfflineTranslate:translateSelection(text, highlight, auto, retried)
             return Translator.translate(text, source_lang, target_lang)
         end, _("Translating…"))
         if not completed then
-            return -- dismissed: the user knows what they gave up on
+            -- Dismissed: the user knows what they gave up on. Not the selection
+            -- menu, unlike a failure - a tap that says "stop" is answered with
+            -- the page, not with a dialog - but the selection does have to go,
+            -- the same way a cancelled dictionary lookup drops it
+            -- (`ReaderDictionary:stardictLookup`, `lookupCancelled`).
+            self:releaseSelection(highlight, selection)
+            return
         end
 
         if not translated then
@@ -831,11 +897,10 @@ function OfflineTranslate:translateSelection(text, highlight, auto, retried)
                 retry = not retried and function()
                     self:translateSelection(text, highlight, auto, true)
                 end or nil,
-                -- Nothing opened the selection menu, and the error is not a
-                -- reason to make the reader select the same words again.
-                on_dismiss = auto and function()
-                    self:showSelectionMenu()
-                end or nil,
+                -- An error is not a reason to make the reader select the same
+                -- words again, so in auto mode this leads to the menu that
+                -- never opened rather than throwing the selection away.
+                on_dismiss = abandon,
             })
             return
         end
@@ -887,7 +952,13 @@ function OfflineTranslate:showFailure(opts)
             return Translator.detectServer()
         end, _("Looking for a translation server…"))
         if not completed then
-            return -- dismissed: the reader knows what they gave up on
+            -- Dismissed before the reader was told anything, which leaves this
+            -- the only exit from the failure: the caller has to hear about it
+            -- the same way it would hear about a dismissed message.
+            if opts.on_dismiss then
+                opts.on_dismiss()
+            end
+            return
         end
     end
 
@@ -1109,6 +1180,8 @@ function OfflineTranslate:showTranslation(opts)
     local menu_callback = opts.auto and function()
         self:showSelectionMenu()
     end or nil
+    -- The selection this bubble is about, and the one it is allowed to clear.
+    local selection = highlight and highlight.selected_text
 
     self:showResult({
         text = opts.text,
@@ -1117,11 +1190,10 @@ function OfflineTranslate:showTranslation(opts)
         source_lang = opts.source_lang,
         target_lang = opts.target_lang,
         close_callback = function()
-            -- Only if no new selection has started in the meantime, the same
-            -- guard the built-in translation uses.
-            if not highlight.highlight_dialog then
-                highlight:clear()
-            end
+            -- Unless a new selection has started in the meantime: a bubble
+            -- still open behind a newer one must not clear what the reader has
+            -- just selected.
+            self:releaseSelection(highlight, selection)
         end,
         button_text = menu_callback and _("Selection menu") or nil,
         button_callback = menu_callback,
