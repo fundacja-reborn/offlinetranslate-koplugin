@@ -15,6 +15,11 @@ screen with its English translation in a bubble above the selection" width="380"
 > on both sides and has to keep working across KOReader releases, so the version
 > stays below one until both have been quiet for a while.
 
+**[What it does](#what-it-does-and-what-it-deliberately-does-not) ·
+[Requirements](#requirements) · [Install](#install) ·
+[Configuration](#configuration) ·
+[Why it works this way](#why-it-works-the-way-it-does)**
+
 ## What it does, and what it deliberately does not
 
 | Selection | Handled by |

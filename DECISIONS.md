@@ -42,7 +42,7 @@ it. That is the intended reading.
 **What this does not decide.** Translating a word and marking one are different
 things. The plugin still never translates a single word - but it does underline
 words the reader has looked up, which needs no translation at all, only the
-knowledge that the lookup happened. See 20.
+knowledge that the lookup happened. See 20 and 21.
 
 ## 3. Nothing that a reader already relies on is overridden
 
@@ -310,10 +310,77 @@ the copyright holder named in `README.md` instead.
 against a known template. Any added line breaks the match, and the repository
 then shows "Other" instead of "AGPL-3.0".
 
-## 20. Marked words come from watching the dictionary, never from taking it over
+## 20. Marks come out of the cache, not out of a new record
 
-**Decision.** Single words are underlined on the same terms as phrases, but the
-plugin learns about them by listening to `WordLookedUp` - the event
+**Decision.** A phrase translated once is underlined wherever it turns up again,
+in every book rather than only the one it was met in. The marks are read from
+the translation cache; nothing is collected to produce them. Off until switched
+on.
+
+**Why the cache is the right source.** Meeting an expression again, recognizing
+that you have met it before, and eventually finding you no longer need the
+translation is what learning by reading looks like, and it happens between
+lookups rather than during one - which is the part a translation window cannot
+do for you. The cache already holds exactly the phrases somebody stopped on, so
+the feature needs no second record of what the reader does. That matters in a
+plugin whose first promise is that nothing leaves the device: the honest way to
+avoid a log of somebody's reading is not to keep one.
+
+**And it is why the cache is global rather than per book.** Otherwise it saves
+a model some seconds; here it is the whole feature, because an expression met in
+one novel is worth marking when it appears in the next.
+
+**The document is never asked where a phrase is.** `findText` scans the whole
+book for one pattern, so asking it once per remembered phrase would cost one
+book scan per page turn per phrase - dominated by the phrases that are not
+there, which is nearly all of them. The question is turned around: the page is
+asked once for the text it is showing, matching happens here against an index
+keyed by the first word, and only phrases the page really contains go back to
+the document for their position, where the scan stops almost immediately.
+One hash lookup per word on the page, and the cost does not grow with the cache.
+Measured on the target device with an index of 5000 phrases: 1-2 ms per page
+turn, against 9-12 ms for the shape this avoids.
+
+**Off by default.** It changes what a page looks like, and that is the
+definition of a regression for somebody who did not ask for it.
+
+**The index is keyed on the source language and deliberately not on the
+endpoint**, though the cache key holds one. Being pointed at a different server
+must not silently extinguish every mark in the book.
+
+**A tap is claimed only where a mark actually is.** The plugin registers touch
+zones around `readerhighlight_tap` so that the order is settled here instead of
+by whichever module registered first - and then hands priority straight back in
+the handler, where it can be decided by what is under the finger. A selection in
+progress wins, and so does a highlight the reader made themselves: somebody's
+own annotation outranks a mark derived from a translation. Anything that is not
+a mark turns the page exactly as before.
+
+**Searching leaves something behind.** crengine natively highlights what
+`findText` finds, the way KOReader's own search does, so without cleaning up
+after it the last phrase looked for stays sitting on the page looking selected.
+It has one selection rather than one per caller, which is why the mark pass
+clears it and the reader's own selection is restored afterwards.
+
+**"Learned", not "Delete".** Forgetting is what the plugin does; what the reader
+is doing is saying they are done with this one. The button takes the mark out of
+every book at once, and writes immediately - unlike the list, where entries are
+dropped in runs.
+
+**Cost.** Matching is literal, with no lemmatization: "the old man" does not
+light up on "the old men", and a heavily inflecting language hides more of these
+than English does. What survives that are short fixed expressions, which is
+where a phrase translation earns its keep in the first place. Reflowable formats
+only - paged documents take their words and rectangles from a different call,
+with its own failure modes. Twenty marks on a page is the cap, and it is logged
+when it bites, because a silent cap reads afterwards as "everything was
+covered".
+
+## 21. Marked words come from watching the dictionary, never from taking it over
+
+**Decision.** Single words are underlined on the same terms as phrases (20), and
+found and drawn by the same code, but the plugin learns about them by
+listening to `WordLookedUp` - the event
 `ReaderDictionary:stardictLookup` broadcasts for every lookup it makes. Nothing
 in the dictionary path is wrapped, overridden or replaced, and the handler
 returns nothing so the event carries on to whoever is next (the vocabulary
@@ -386,3 +453,31 @@ reader's hands.
 same words with review schedules on top. It is another plugin's schema, that
 plugin can be switched off, and coupling to it fails the question this project
 asks of every decision: does it survive the next KOReader release.
+
+## 22. The selection is given back on every way out, by identity
+
+**Decision.** Every exit from a translation clears the selection it was about: a
+closed bubble, a dismissed wait, a dismissed search for a server, a selection
+refused for being too long. What decides is identity - is this still the
+selection this bubble is about - and never a field of KOReader's own.
+
+**Why identity.** The bubble used to decide by reading
+`highlight.highlight_dialog`, copied from core's own translation path, where it
+is safe because the selection menu is still open underneath it. Nothing nils
+that field when the reader taps the menu away, so after the first dismissed menu
+the bubble stopped clearing anything for the rest of the document. That is worse
+than a stale flag: `ReaderHighlight:onTap` reads a tap taken while `hold_pos` is
+still set as one ending a long press, so a selection nobody cleared goes on to
+answer every tap in the document with the same bubble, on any phrase, on any
+word, on the next page too. Identity has no state to go stale, and it covers a
+case the old guard never did - a bubble left open behind a newer one no longer
+clears the selection the reader has just made.
+
+**Rejected.** Nilling core's field ourselves. It is core's bookkeeping, and
+writing to it is a monkey-patch by another name, which 3 rules out.
+
+**A dismissed wait gives the page back; a failure opens the menu.** A tap that
+says "stop" is answered with the page, and that is what core does for a
+cancelled dictionary lookup (`ReaderDictionary:stardictLookup`,
+`lookupCancelled`). A failure keeps leading to the selection menu instead: it is
+not the reader's doing, and there is still something to be done about it.
