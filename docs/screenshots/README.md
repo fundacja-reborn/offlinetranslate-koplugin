@@ -46,6 +46,7 @@ translator is named alongside the author.
 | `bubble.png` | a translation in a bubble over the selection it came from |
 | `modal.png` | the full window used when a translation will not fit in a bubble, carrying the original |
 | `marked-phrases.png` | phrases looked up before, underlined where they turn up again, and one of them tapped |
+| `marked-words.png` | both kinds of mark on one page: words looked up in a dictionary and phrases translated |
 | `remembered-list.png` | everything remembered for the pair being read, alphabetically |
 | `settings.png` | everything the plugin can be configured to do |
 | `words-submenu.png` | the settings for marking words looked up in a dictionary |

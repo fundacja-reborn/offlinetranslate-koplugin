@@ -116,6 +116,15 @@ The plugin does not translate single words - those belong to your dictionaries,
 which are better at them than any translation model. But it can notice that you
 looked one up, and underline it the next time it turns up.
 
+<img src="docs/screenshots/marked-words.png" alt="A page of Three Men in a Boat
+on an e-ink screen, with seven faint dotted underlines: four under single words
+and three under phrases, one of which runs across a line break" width="380">
+
+A word you looked up and a phrase you translated get the same underline, and a
+tap does the same thing to both: it brings back what you got last time. Only the
+source differs - your dictionary for one, the translation server for the other -
+and you do not have to know which is which to use them.
+
 **Tools → Offline translate → Words you looked up → Underline them on the
 page.** From then on, every dictionary lookup you make is counted. Nothing about
 looking a word up changes: the same long press, the same popup, the same
