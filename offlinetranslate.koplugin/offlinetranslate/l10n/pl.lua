@@ -52,6 +52,31 @@ return {
     -- Marking remembered phrases in the text
     ["Underline remembered phrases"] = "Podkreślaj zapamiętane frazy",
 
+    -- Marking words looked up in a dictionary
+    ["Words you looked up"] = "Sprawdzone słowa",
+    ["Underline them on the page"] = "Podkreślaj je na stronie",
+    ["While this is off the plugin does not count what you look up at all."] =
+        "Gdy to jest wyłączone, wtyczka w ogóle nie liczy tego, co sprawdzasz.",
+    ["Underline after: %1"] = "Podkreślaj po: %1",
+    ["Every word you look up"] = "Każdym sprawdzeniu",
+    ["Looking it up %1 times"] = "%1 sprawdzeniach",
+    ["Words underlined now (%1)"] = "Aktualnie podkreślane (%1)",
+    ["Clear looked-up words (%1)"] = "Wyczyść sprawdzone słowa (%1)",
+    ["Learned (looked up %1 times)"] = "Już umiem (sprawdzone %1 razy)",
+    ["Show all languages (%1 more)"] = "Pokaż wszystkie języki (jeszcze %1)",
+    ["All languages"] = "Wszystkie języki",
+
+    -- Taking over KOReader's own record of dictionary lookups
+    ["Import from KOReader's lookup history"] = "Importuj z historii słownika KOReadera",
+    ["KOReader records every dictionary lookup. Importing counts those as if the plugin had been watching."] =
+        "KOReader zapisuje każde sprawdzenie w słowniku. Import liczy je tak, jakby wtyczka obserwowała je od początku.",
+    ["Count every word in KOReader's lookup history as looked up in %1?"] =
+        "Policzyć każde słowo z historii słownika KOReadera jako sprawdzone w języku %1?",
+    ["Import"] = "Importuj",
+    ["Imported %1 lookups of %2 new words."] = "Zaimportowano %1 sprawdzeń, w tym %2 nowych słów.",
+    ["KOReader has no lookup history to import."] =
+        "KOReader nie ma historii słownika do zaimportowania.",
+
     -- The list of remembered translations
     ["Remembered translations (%1)"] = "Zapamiętane tłumaczenia (%1)",
     ["Remembered translations"] = "Zapamiętane tłumaczenia",

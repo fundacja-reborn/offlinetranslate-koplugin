@@ -27,6 +27,11 @@ built-in `Translator`, and does not change what a long press on a single word
 does. It adds one button, for the case dictionaries handle badly: phrases and
 whole sentences.
 
+Translating a word and marking one are separate questions. The plugin never
+translates a single word, but it can underline words you have looked up before -
+which needs no translation, only the knowledge that you looked them up. That is
+opt-in and described further down.
+
 <img src="docs/screenshots/selection-menu.png" alt="KOReader's selection menu
 with Translate (offline) added next to the built-in Translate button, everything
 else unchanged" width="380">
@@ -74,7 +79,7 @@ comprehensible input describes - understanding most of it from context, with
 just enough help for the rest - and it is also the situation in which a
 dictionary entry for one word out of a five-word idiom is no help at all.
 
-Two things follow from it. Both are off until you turn them on.
+Three things follow from it. All are off until you turn them on.
 
 ### Phrases you have looked up before are underlined
 
@@ -105,6 +110,62 @@ underlined phrase turns the page exactly as before, and a highlight you made
 yourself still opens KOReader's own menu, even where a phrase is marked
 underneath it.
 
+### So are words you keep having to look up
+
+The plugin does not translate single words - those belong to your dictionaries,
+which are better at them than any translation model. But it can notice that you
+looked one up, and underline it the next time it turns up.
+
+<img src="docs/screenshots/marked-words.png" alt="A page of Three Men in a Boat
+on an e-ink screen, with seven faint dotted underlines: four under single words
+and three under phrases, one of which runs across a line break" width="380">
+
+A word you looked up and a phrase you translated get the same underline, and a
+tap does the same thing to both: it brings back what you got last time. Only the
+source differs - your dictionary for one, the translation server for the other -
+and you do not have to know which is which to use them.
+
+**Tools → Offline translate → Words you looked up → Underline them on the
+page.** From then on, every dictionary lookup you make is counted. Nothing about
+looking a word up changes: the same long press, the same popup, the same
+dictionaries. The plugin is only listening.
+
+<img src="docs/screenshots/words-submenu.png" alt="A submenu titled Underline
+them on the page, with a checkbox, an item reading Underline after: Every word
+you look up, and three more: Words underlined now, Import from KOReader's lookup
+history, and Clear looked-up words" width="380">
+
+By default a word is underlined once you have looked it up **twice**. One lookup
+is curiosity; the second one means the word already got past you once, and that
+is the one worth marking. **Underline after** changes it - every lookup, or
+three, or five - and the effect is on the very next page, so it is worth trying
+both ways. Nothing is lost either way: every lookup is counted from the first,
+so raising the setting hides marks and lowering it brings them back.
+
+Tapping an underlined word opens the dictionary, exactly as holding it would.
+The popup carries **Learned** when the word is one the plugin is marking, and
+that takes its underline out of every book at once.
+
+<img src="docs/screenshots/learned-in-dictionary.png" alt="A dictionary
+definition of the word meanwhile over a page of an English novel, with the
+buttons Add to vocabulary builder, Highlight, Wikipedia, Search, Close, and
+Learned at the bottom" width="380">
+
+That is KOReader's own dictionary popup, with one button added to it - which is
+also why the vocabulary builder is still sitting there above ours. The plugin
+listens for lookups; it does not intercept them.
+
+Turn it on and there will be nothing underlined for a while, because nothing has
+been counted yet. **Import from KOReader's lookup history** fixes that: KOReader
+has been keeping a record of every dictionary lookup you have ever made, and
+importing counts them all in. The words are read, never written, and they are
+filed under the language you are set up to read now - so run it while that is
+the language you have been reading.
+
+A word of warning worth having in advance: the more words you mark, the more of
+the page carries an underline, and the more often a tap meant for the next page
+lands on one instead. If a page starts feeling crowded, raise the threshold.
+
 ### The same list, away from the page
 
 **Tools → Offline translate → Remembered translations** shows what the plugin is
@@ -115,6 +176,11 @@ gone, so phrases from a book you have finished are still there to clear out.
 <img src="docs/screenshots/remembered-list.png" alt="A list titled Remembered
 translations, subtitled en to pl, with nine English phrases in alphabetical
 order and a last row reading Show all language pairs, 9 more" width="380">
+
+**Words underlined now**, in the same submenu as the rest of the word settings,
+is the same idea for words: what is being marked in the language you are
+reading, alphabetically, with the number of times each one caught you out.
+Tapping a row offers the one thing there is to do about it.
 
 ### Taking the list somewhere else
 
@@ -230,8 +296,9 @@ cache.
 <img src="docs/screenshots/settings.png" alt="The plugin's settings: the two
 languages, the server address, what a multi-word selection does, a connection
 test, whether translations are remembered, whether remembered phrases are
-underlined, the list of them with a count, an item that exports them and one
-that clears them" width="380">
+underlined, a submenu for words you looked up, the list of remembered
+translations with a count, an item that exports them and one that clears them"
+width="380">
 
 The two language items list what the server itself reports it can do, asked
 fresh each time they are opened. That is deliberate: language packs are

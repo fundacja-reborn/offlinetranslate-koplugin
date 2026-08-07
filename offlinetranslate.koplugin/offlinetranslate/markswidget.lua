@@ -22,12 +22,20 @@ local Blitbuffer = require("ffi/blitbuffer")
 local Size = require("ui/size")
 local Widget = require("ui/widget/widget")
 
---- Dot geometry, in pixels already scaled for the screen. A dot as long as it
--- is thick reads as a dot rather than a dash, and two dots of air between them
--- is what keeps the line from filling in at reading distance.
-local THICKNESS = Size.line.medium
+--- Dot geometry, in pixels already scaled for the screen.
+--
+-- **Square dots, one dot of air between them.** A dot as long as it is thick
+-- reads as a dot rather than a dash, and a gap the size of the dot keeps the
+-- line from filling in at reading distance while leaving enough ink to notice.
+--
+-- The first version was thinner than it was wide and had two dots of air, and on
+-- a 300 dpi panel it came out as something you had to go looking for - which is
+-- backwards for a mark whose whole job is to catch the eye of someone reading
+-- past it. Grey rather than black is doing the quietening here; the geometry
+-- does not have to help.
+local THICKNESS = Size.line.thick
 local DOT = Size.line.thick
-local GAP = DOT * 2
+local GAP = DOT
 
 --- Same grey KOReader uses for its own dashed rule (`ReaderView:paintTo`, page
 -- overlap in "dashed_line" style). Black under every marked phrase would
