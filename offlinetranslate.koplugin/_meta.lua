@@ -9,5 +9,5 @@ return {
     -- anyone holding an unpacked copy with no git history to ask. Semantic
     -- versioning; the leading zero stays until the HTTP contract has stopped
     -- moving.
-    version = "0.3.0",
+    version = "0.4.0",
 }
