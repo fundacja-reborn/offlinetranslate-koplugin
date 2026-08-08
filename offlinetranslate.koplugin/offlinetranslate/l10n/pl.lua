@@ -11,8 +11,8 @@ translation - a dropped one is a runtime bug, not a cosmetic issue.
 return {
     -- Plugin metadata
     ["Offline translate"] = "Tłumaczenie offline",
-    ["Translates multi-word selections with a local NMT server and shows the result in a bubble above the selection."] =
-        "Tłumaczy zaznaczenia wielowyrazowe lokalnym serwerem NMT i pokazuje wynik w dymku nad zaznaczeniem.",
+    ["Translates what you select with a local NMT server and shows the result in a bubble above the selection."] =
+        "Tłumaczy zaznaczony tekst lokalnym serwerem NMT i pokazuje wynik w dymku nad zaznaczeniem.",
 
     -- Settings menu
     ["Translate from: %1"] = "Tłumacz z: %1",
@@ -24,7 +24,7 @@ return {
         "Ten serwer nie potrafi tłumaczyć z języka %1 na żaden inny.",
     ["Server address"] = "Adres serwera",
     ["Server address: %1"] = "Adres serwera: %1",
-    ["After selecting two or more words: %1"] = "Po zaznaczeniu dwóch lub więcej słów: %1",
+    ["After dragging out a selection: %1"] = "Po przeciągnięciu zaznaczenia: %1",
     ["Open the selection menu"] = "Otwórz menu zaznaczenia",
     ["Translate right away"] = "Tłumacz od razu",
 

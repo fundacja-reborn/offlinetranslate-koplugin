@@ -1,10 +1,11 @@
 --[[--
-Offline translation of multi-word selections through a local NMT server.
+Offline translation of what a reader selects, through a local NMT server.
 
 This module wires the plugin into KOReader. Nothing here touches the paths a
 user already relies on: no override of `Translator`, no change to the built-in
-"Translate" button, no change to what a long press on a single word does -
-single words stay with the built-in dictionaries.
+"Translate" button, and no change to what a long press does - a word held down
+goes to the built-in dictionaries, exactly as before. What this plugin answers
+for is the other gesture, a selection dragged out (D24).
 
 @module koplugin.OfflineTranslate
 --]]--
@@ -31,6 +32,7 @@ local Marks = require("offlinetranslate/marks")
 local MarksWidget = require("offlinetranslate/markswidget")
 local Remembered = require("offlinetranslate/remembered")
 local Translator = require("offlinetranslate/translator")
+local Words = require("offlinetranslate/words")
 local _ = require("offlinetranslate/i18n")
 
 local OfflineTranslate = WidgetContainer:extend{
@@ -60,16 +62,22 @@ local function providerName(provider)
     return provider
 end
 
---- Whether a selection is this plugin's business. A single word belongs to the
--- built-in dictionaries, and taking it would change a path readers already
--- rely on. Whitespace after cleanup is the whole test: a hyphen or an
--- apostrophe does not split a word, while a selection running across a line
--- break carries a newline and counts.
-local function isPhrase(text)
+--- Whether a selection is this plugin's business: it holds a word (D24).
+--
+-- **The gesture decides, not the word count.** A long press is the dictionaries'
+-- and never arrives here - KOReader sends it straight to `lookupDictWord`, and
+-- that path is untouched. Everything that does arrive here was dragged over, and
+-- somebody who drags over a word wants that word. Counting words instead was the
+-- old test, and what it produced was a selection menu that did nothing by itself:
+-- a dragged single word is not KOReader's `is_word_selection` either, so it
+-- reached neither the dictionary nor this plugin.
+--
+-- Punctuation on its own is left alone: there is nothing there to translate.
+local function isTranslatable(text)
     if type(text) ~= "string" then
         return false
     end
-    return util.cleanupSelectedText(text):find("%s") ~= nil
+    return Words.any(util.cleanupSelectedText(text))
 end
 
 --- Length of a selection in characters.
@@ -153,8 +161,8 @@ local function readLookupHistory()
     return list
 end
 
---- Names of what a finished multi-word selection does, in menu order. The
--- stored setting is a boolean; these are what the reader sees.
+--- Names of what a finished selection does, in menu order. The stored setting
+-- is a boolean; these are what the reader sees.
 local function selectionActionName(auto)
     if auto then
         return _("Translate right away")
@@ -594,7 +602,7 @@ function OfflineTranslate:addToHighlightDialog()
         return {
             text = _("Translate (offline)"),
             show_in_highlight_dialog_func = function()
-                return isPhrase(this.selected_text and this.selected_text.text)
+                return isTranslatable(this.selected_text and this.selected_text.text)
             end,
             callback = function()
                 local text = util.cleanupSelectedText(this.selected_text.text)
@@ -616,7 +624,7 @@ end
 -- a local table in that file. There is no seam a plugin can register into, so
 -- the only way in is to wrap the one method standing between a selection and
 -- its menu, and to hand back to the original for everything that is not "a
--- phrase this reader asked to have translated".
+-- selection this reader asked to have translated".
 --
 -- The wrapper goes on the **instance**, not on `ReaderHighlight` itself: it dies
 -- with the document, it cannot affect a second reader window, and
@@ -835,10 +843,10 @@ end
 --
 -- Everything this says no to is untouched core behaviour, which is why the
 -- checks are all here rather than spread around: an existing highlight the
--- reader tapped (that is the menu's job), the feature being off, a single word
--- (those belong to the dictionaries), and a selection past the length limit -
--- half a chapter is not what this mode is for, and a message about a limit
--- nobody mentioned would be a worse answer than the menu they expected.
+-- reader tapped (that is the menu's job), the feature being off, a selection
+-- with no word in it, and one past the length limit - half a chapter is not what
+-- this mode is for, and a message about a limit nobody mentioned would be a
+-- worse answer than the menu they expected.
 --
 -- @tparam table highlight the ReaderHighlight instance
 -- @param index annotation index when an existing highlight was tapped
@@ -848,7 +856,7 @@ function OfflineTranslate:autoTranslatableText(highlight, index)
         return nil
     end
     local selection = highlight.selected_text
-    if not selection or not isPhrase(selection.text) then
+    if not selection or not isTranslatable(selection.text) then
         return nil
     end
     local text = util.cleanupSelectedText(selection.text)
@@ -1459,7 +1467,7 @@ function OfflineTranslate:addToMainMenu(menu_items)
             },
             {
                 text_func = function()
-                    return T(_("After selecting two or more words: %1"),
+                    return T(_("After dragging out a selection: %1"),
                         selectionActionName(Config.get("auto_translate")))
                 end,
                 -- Nothing to patch outside the reader, and an option that does

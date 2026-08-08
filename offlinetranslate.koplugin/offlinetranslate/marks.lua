@@ -15,7 +15,8 @@ on Android", which is the platform this plugin targets.
 
 So the question is turned around. The document is asked **once** for the text it
 is showing; the matching happens here, against an index keyed by the first word
-of each phrase. Per page that is one hash lookup per word on the page, and the
+of each phrase - where a word ends being `offlinetranslate.words`, which both
+sides of that lookup have to agree on. Per page that is one hash lookup per word on the page, and the
 cost does not grow with the size of the cache. Only phrases the page text
 actually contains are then handed back to the document for their position, which
 makes that scan stop almost immediately - it is looking for something that is
@@ -41,6 +42,7 @@ dictionary rather than a translation (`main.lua`).
 
 local logger = require("logger")
 local util = require("util")
+local Words = require("offlinetranslate/words")
 
 local Marks = {}
 
@@ -58,24 +60,6 @@ local LIMIT = 20
 -- to "śmierć" with the C locale.
 function Marks.normalize(text)
     return (util.stringLower(text):gsub("%s+", " "):gsub("^ ", ""):gsub(" $", ""))
-end
-
---- Whether a piece from `util.splitToWords` is a word rather than the
--- punctuation and whitespace it hands back between them.
-local function isWord(piece)
-    return not piece:find("^[%s%p]*$")
-end
-
---- First word of a phrase, by the same tokenizer the page is read with.
---
--- Both sides have to agree, or a phrase that opens with a quotation mark would
--- be filed under `"the` and never found under the page's `the`.
-local function firstWord(text)
-    for _, piece in ipairs(util.splitToWords(text)) do
-        if isWord(piece) then
-            return piece
-        end
-    end
 end
 
 --- Builds the lookup used on every page: first word -> marks starting with it.
@@ -122,7 +106,7 @@ function Marks.buildIndex(list, words, source_lang, target_lang)
 
     local index = {}
     for text, mark in pairs(best) do
-        local first = firstWord(text)
+        local first = Words.first(text)
         if first then
             index[first] = index[first] or {}
             table.insert(index[first], {
@@ -162,11 +146,12 @@ end
 -- search - its flags cover diacritics, hyphens and spaces, and the only way
 -- past that is a regular expression, which costs more than this whole module.
 -- So a word gets two numbers instead of one. `count` is how many times the page
--- holds it as a word, counted from the same tokens the index is keyed by, and
--- it is what should end up underlined. `bound` is how many times the page holds
--- those letters at all, "man" inside "human" included, and it is what the
--- search has to be allowed to find before it gives up - because that is the
--- order crengine will hand them over in.
+-- holds it as a word - from the tokens the index is keyed by, or from what
+-- stands either side of it where the tokenizer splits the word itself
+-- ("self-efficacy", "don't") - and it is what should end up underlined. `bound`
+-- is how many times the page holds those letters at all, "man" inside "human"
+-- included, and it is what the search has to be allowed to find before it gives
+-- up - because that is the order crengine will hand them over in.
 --
 -- Where the two agree there is nothing ambiguous on this page and `locate` can
 -- take every hit, which is the ordinary case and costs exactly what it did
@@ -184,20 +169,18 @@ end
 function Marks.candidates(index, page_text, limit)
     limit = limit or LIMIT
     local haystack = Marks.normalize(page_text)
-    local pieces = util.splitToWords(haystack)
+    local pieces = Words.split(haystack)
 
     -- One pass to learn what the page is made of, so a word's whole-word count
     -- is a table lookup rather than a scan of the page per word.
     local words_on_page = {}
     for _, piece in ipairs(pieces) do
-        if isWord(piece) then
-            words_on_page[piece] = (words_on_page[piece] or 0) + 1
-        end
+        words_on_page[piece] = (words_on_page[piece] or 0) + 1
     end
 
     local seen, found = {}, {}
     for _, piece in ipairs(pieces) do
-        local bucket = words_on_page[piece] and index[piece]
+        local bucket = index[piece]
         if bucket then
             for _, mark in ipairs(bucket) do
                 if not seen[mark.text] then
@@ -205,7 +188,12 @@ function Marks.candidates(index, page_text, limit)
                     local bound = occurrences(haystack, mark.text)
                     local count = bound
                     if mark.kind == "word" then
-                        count = words_on_page[mark.text] or 0
+                        -- A word the page cannot hold under its own name is one
+                        -- a hyphen or an apostrophe has already split in two, so
+                        -- the page's own words have nothing to say about it and
+                        -- what stands either side of it is asked instead.
+                        count = words_on_page[mark.text]
+                            or Words.whole(haystack, mark.text)
                     end
                     if count > 0 then
                         if #found >= limit then

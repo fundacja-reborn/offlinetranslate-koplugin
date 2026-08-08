@@ -289,10 +289,14 @@ end
 check("phrase shows the button", shownFor("lonely village"), true)
 check("sentence shows the button", shownFor("He was born in a lonely village."), true)
 check("selection across a line break", shownFor("lonely\nvillage"), true)
-check("single word stays with the dictionary", shownFor("village"), false)
-check("hyphen does not split a word", shownFor("well-known"), false)
-check("apostrophe does not split a word", shownFor("don't"), false)
-check("padded single word", shownFor("  village \n"), false)
+-- A selection is a selection, however many words it holds (D24): what sends a
+-- single word to the dictionaries is the long press, which never gets here.
+check("a dragged single word shows the button too", shownFor("village"), true)
+check("a hyphenated one as well", shownFor("well-known"), true)
+check("and an apostrophed one", shownFor("don't"), true)
+check("padded single word", shownFor("  village \n"), true)
+check("punctuation on its own has nothing to translate", shownFor("\226\128\148"), false)
+check("nor has whitespace", shownFor("  \n "), false)
 check("no selection at all", shownFor(nil), false)
 
 check("report connected with a model",
@@ -556,9 +560,25 @@ check("translated text is cleaned up", translated_calls[1].text,
     "He was born in a\nlonely village.")
 check("translation knows the menu never opened", translated_calls[1].auto, true)
 
+-- Whatever was dragged over is translated (D24). Counting words was the old
+-- test, and it left a dragged single word reaching nothing at all: KOReader
+-- does not call it a word selection either, so the dictionary never opened for
+-- it. The long press, which is the dictionaries' gesture, never comes here.
 selectionMenu("village")
-check("single word still opens the menu", #core_menu_calls, 1)
-check("single word never translated", #translated_calls, 0)
+check("a dragged single word is translated", #core_menu_calls, 0)
+check("...as it stands", translated_calls[1].text, "village")
+
+selectionMenu("self-efficacy")
+check("a hyphenated compound too", #core_menu_calls, 0)
+check("and it is translated whole", translated_calls[1].text, "self-efficacy")
+
+selectionMenu("Terry’s")
+check("an apostrophed word as well", #core_menu_calls, 0)
+check("with the apostrophe as the book set it", translated_calls[1].text, "Terry’s")
+
+selectionMenu("\226\128\148")
+check("punctuation on its own opens the menu", #core_menu_calls, 1)
+check("there is nothing there to translate", #translated_calls, 0)
 
 selectionMenu("lonely village", 7)
 check("tapping a saved highlight opens the menu", #core_menu_calls, 1)
@@ -1055,6 +1075,47 @@ os.remove(export_path)
 check("a directory that is not there is reported, not raised",
     Export.write(state.data_dir .. "/no-such-directory/x.tsv", "x"), nil)
 
+-- Where one word ends and the next begins -------------------------------------
+
+-- Lua's %p and %s answer for ASCII and nothing else, so a page set in real
+-- typography hands `util.splitToWords` back words with the punctuation still
+-- attached: `“self` for a line reading “self-efficacy, and the same for a word
+-- standing after an em dash. A phrase filed under "self" was then invisible on
+-- the one page that opens it with a quotation mark.
+local Words = require("offlinetranslate/words")
+local EM_DASH = "\226\128\148" -- U+2014, as a book sets it
+
+check("a word behind a curly quote is that word", Words.first("“self-efficacy"), "self")
+check("a word behind a Polish opening quote", Words.first("„stary"), "stary")
+check("a word behind a guillemet", Words.first("«le"), "le")
+check("a word behind an opening single quote", Words.first("‘old"), "old")
+check("a word after an em dash", #Words.split("performance”" .. EM_DASH .. "a"), 2)
+check("a non-breaking space separates two words", #Words.split("mots\194\160aussi"), 2)
+check("an ellipsis is not part of the word before it", Words.first("wait…"), "wait")
+check("ASCII punctuation is still what it was", #Words.split("\"left to spare,\""), 3)
+check("a page with nothing on it holds no words", #Words.split(""), 0)
+
+-- The other question a selection is asked, and it is a small one (D24): does it
+-- hold a word at all. How many there are is deliberately not counted.
+check("one word is enough", Words.any("village"), true)
+check("so is a hyphenated one", Words.any("self-efficacy"), true)
+check("and an apostrophed one", Words.any("Terry’s"), true)
+check("as are several", Words.any("left to spare"), true)
+check("punctuation on its own holds no word", Words.any("…"), false)
+check("nor does a dash", Words.any(EM_DASH), false)
+check("nor whitespace", Words.any("  \n "), false)
+check("nor nothing at all", Words.any(""), false)
+
+-- Whole-word counting, for the words the page tokenizer splits in two and can
+-- therefore never hold under their own name.
+check("a hyphenated word is counted where it stands",
+    Words.whole("called self-efficacy, and “self-efficacy is", "self-efficacy"), 2)
+check("an apostrophed word too", Words.whole("don't stop, don't", "don't"), 2)
+check("but not inside a longer word", Words.whole("humanity waited", "man"), 0)
+check("the edges of the text count as edges", Words.whole("man", "man"), 1)
+check("and so does an em dash",
+    Words.whole("the man" .. EM_DASH .. "a man", "man"), 2)
+
 -- Marking remembered phrases on the page --------------------------------------
 
 local Marks = require("offlinetranslate/marks")
@@ -1105,6 +1166,12 @@ check("counted for every time the page holds it", on_page[2].count, 2)
 check("and once when it holds it once", on_page[1].count, 1)
 check("a phrase that is not there is not found",
     #Marks.candidates(index, "Nothing of the sort."), 0)
+
+-- The same page as a book sets it. The phrase opens right behind a quotation
+-- mark, which used to leave it filed under a word the page did not appear to
+-- hold.
+check("a phrase behind a curly quote is still on the page",
+    #Marks.candidates(index, "He found that “to wander home is the whole of it"), 1)
 
 local crowded, crowded_page = {}, {}
 for i = 1, 30 do
@@ -1397,6 +1464,18 @@ check("where nothing is ambiguous the two numbers agree", clean_man.count, 2)
 check("...which is what says no checking is needed", clean_man.bound, 2)
 check("a word that is only ever inside another word is not on the page",
     #Marks.candidates(man_index, "Humanity waited."), 0)
+
+-- A word the page tokenizer splits in two has no token of its own to be counted
+-- by: "self-efficacy" is "self" and "efficacy" to it, so the page was asked for a
+-- word it could never answer for, and the dots never appeared.
+local compound_index = Marks.buildIndex({}, {
+    { key = "en\0self-efficacy", lang = "en", text = "self-efficacy", count = 2 },
+}, "en", "pl")
+local compound = Marks.candidates(compound_index,
+    "called self-efficacy, and “self-efficacy is both")[1]
+check("a hyphenated word is on the page", compound ~= nil, true)
+check("wherever it stands on it", compound.count, 2)
+check("and the search is let as far as the letters go", compound.bound, 2)
 
 -- Placing them. This document answers like crengine: findText matches letters,
 -- so it offers the "man" inside "human" first, and only getWordFromPosition can

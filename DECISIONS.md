@@ -25,24 +25,38 @@ explicitly rather than by omission.
 
 **Cost.** Nothing works until you have a translation server on the device.
 
-## 2. Multi-word selections only; single words stay with the dictionaries
+## 2. The gesture decides: a long press is the dictionary's, a drag is this plugin's
 
-**Decision.** The plugin claims a selection only when it contains whitespace
-after cleanup. A single word goes to KOReader's StarDict dictionaries,
-untouched.
+**Decision.** What a reader drags a selection over is translated, be it ten words
+or one. A long press goes to KOReader's StarDict dictionaries, untouched. The
+only selection the plugin passes over is one with no word in it at all.
 
-**Why.** Dictionaries are better at single words than any NMT model: they give
-you inflections, senses and examples. Machine translation is better at the thing
-dictionaries handle badly - a phrase or a whole sentence. Taking single words
-would replace a good answer with a worse one.
+**Why not count words instead.** That was the first rule here - "two words or
+more is a phrase, one word belongs to the dictionaries" - and the argument for it
+still holds: dictionaries give inflections, senses and examples, and machine
+translation is better at what they handle badly. What the count could not see is
+that the reader has already said which of the two they want, with the gesture. It
+also produced an answer nobody wanted: **a dragged single word reached neither**.
+KOReader only calls a selection `is_word_selection` when it came from a press
+that never moved (`ReaderHighlight:onHold`; any pan clears it), so a word dragged
+over is dispatched as an ordinary selection - to the menu, which by itself does
+nothing. Two readers' reports in one morning, first `self-efficacy` and then
+`Todd's`, were the same fault seen through whatever the word-counting rule
+happened to say that day.
 
-**Cost.** A hyphenated or apostrophed word is one word, and the plugin ignores
-it. That is the intended reading.
+**Rejected.** Sending a dragged single word straight to the dictionary instead.
+It keeps the old rule intact, but the selection menu is the only way to highlight
+or copy one word, and that path would have been closed to reach an answer the
+long press already gives.
+
+**Cost.** Somebody who drags across one word with "translate right away" on gets
+a translation where a dictionary entry would have been better. It costs them one
+tap: the bubble carries a button back to the selection menu, and the long press -
+the gesture readers actually use for a definition - is untouched (3).
 
 **What this does not decide.** Translating a word and marking one are different
-things. The plugin still never translates a single word - but it does underline
-words the reader has looked up, which needs no translation at all, only the
-knowledge that the lookup happened. See 20 and 21.
+things. Marks come from the tally of dictionary lookups, which needs no
+translation at all, only the knowledge that the lookup happened. See 20 and 21.
 
 ## 3. Nothing that a reader already relies on is overridden
 
@@ -106,9 +120,9 @@ question anybody needs.
 
 ## 7. Translating straight from a selection is opt-in, and wraps a core method
 
-**Decision.** Off by default. When on, finishing a multi-word selection
-translates it instead of opening the selection menu, and every result carries a
-button back to that menu.
+**Decision.** Off by default. When on, finishing a dragged selection translates
+it instead of opening the selection menu, and every result carries a button back
+to that menu.
 
 **Why it is a wrapper.** KOReader decides what a finished selection does in a
 closed `if/elseif` over `default_highlight_action`, and the list of actions is a
@@ -353,6 +367,20 @@ One hash lookup per word on the page, and the cost does not grow with the cache.
 Measured on the target device with an index of 5000 phrases: 1-2 ms per page
 turn, against 9-12 ms for the shape this avoids.
 
+**Which means both sides have to agree on where a word ends.** They did not, for
+every book set in real typography. `util.splitToWords` splits on `[%s%p]+`, and
+Lua's `%p` and `%s` are `ispunct` and `isspace` in the C locale: they know ASCII
+and nothing else. A page reading `“self-efficacy` therefore holds a word spelled
+`“self`, a phrase filed under `self` was invisible on it, and the same went for
+every curly quote, guillemet, en dash, em dash, ellipsis and non-breaking space
+in the book - which is to say, for most of the punctuation actually printed in
+one. `offlinetranslate/words.lua` puts a plain space in their place before
+tokenizing, and is the same tokenizer that answers whether a selection holds a
+word at all (2), so that "what is a word" has one answer in this plugin. It
+stays on top of `util.splitToWords`
+rather than replacing it, because that function splits CJK character by
+character, which is the only reason a mark in those scripts can be found at all.
+
 **Off by default.** It changes what a page looks like, and that is the
 definition of a regression for somebody who did not ask for it.
 
@@ -457,6 +485,13 @@ which is the ordinary case, nothing extra is asked of the document.
 A document that cannot answer that question loses the ambiguous marks rather
 than guessing. An underline in the wrong place reads as a bug; a missing one
 reads as a word not looked up often enough.
+
+**A word the page tokenizer splits in two** - "self-efficacy", "don't" - can
+never be one of the page's own words, so asking the page how many times it holds
+that word answered nothing, every time, and a hyphenated word looked up twenty
+times stayed bare. Those are counted by what stands on either side of them
+instead. The page's own words still answer for everything else, because they are
+also what makes a word findable in a script that has no spaces in it.
 
 **"Learned" goes in the dictionary popup.** `ReaderDictionary:addToDictButtons`
 is a documented extension point for plugins, which is how `vocabbuilder` adds
