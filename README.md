@@ -1,8 +1,8 @@
 # Offline Translate for KOReader
 
-A KOReader plugin that translates selected phrases and sentences with a neural
-machine translation engine running **on your device**, and shows the result in a
-bubble anchored to the selection.
+A KOReader plugin that translates what you select with a neural machine
+translation engine running **on your device**, and shows the result in a bubble
+anchored to the selection.
 
 No cloud service, no account, no text leaving the device.
 
@@ -22,20 +22,21 @@ screen with its English translation in a bubble above the selection" width="380"
 
 ## What it does, and what it deliberately does not
 
-| Selection | Handled by |
+| Gesture | Handled by |
 | --- | --- |
-| a single word ("don't", "Terry's") | KOReader's built-in StarDict dictionaries, untouched |
-| two words or more, hyphens included ("self-efficacy") | this plugin: "Translate (offline)" in the selection menu |
+| a long press on a word | KOReader's built-in StarDict dictionaries, untouched |
+| a selection you drag out | this plugin: "Translate (offline)" in the selection menu |
 
-The plugin does not replace KOReader's dictionary path, does not override the
-built-in `Translator`, and does not change what a long press on a single word
-does. It adds one button, for the case dictionaries handle badly: phrases and
-whole sentences.
+The gesture decides, not the length of what you selected: dictionaries are better
+at a word you hold down, and a model is better at the thing dictionaries handle
+badly - a phrase or a whole sentence. The plugin does not replace KOReader's
+dictionary path, does not override the built-in `Translator`, and does not change
+what a long press does. It adds one button.
 
-Translating a word and marking one are separate questions. The plugin never
-translates a single word, but it can underline words you have looked up before -
-which needs no translation, only the knowledge that you looked them up. That is
-opt-in and described further down.
+Translating a word and marking one are separate questions. The plugin can
+underline words you have looked up before, which needs no translation at all,
+only the knowledge that you looked them up. That is opt-in and described further
+down.
 
 <img src="docs/screenshots/selection-menu.png" alt="KOReader's selection menu
 with Translate (offline) added next to the built-in Translate button, everything
@@ -56,17 +57,16 @@ width="380">
 ### Skipping the menu: translate as soon as you let go
 
 If translating is mostly what you select text for, the menu in between is a step
-you can remove. In **Tools → Offline translate**, set **"After selecting two or
-more words"** to **"Translate right away"**. Finishing a selection of two words
-or more then goes straight to the translation, in a bubble over the sentence it
-came from.
+you can remove. In **Tools → Offline translate**, set **"After dragging out a
+selection"** to **"Translate right away"**. Letting go then goes straight to the
+translation, in a bubble over the sentence it came from.
 
 It is off until you ask for it, and that is deliberate: with it on, selecting
 text stops doing what KOReader does, and nobody should run into that without
-having chosen it. Everything the plugin does not claim still opens the usual
-menu - single words, an existing highlight you tapped, a selection longer than
-the limit - and every translation carries a **Selection menu** button, so the
-menu you skipped is one tap away.
+having chosen it. A long press still opens your dictionary, everything the plugin
+does not claim still opens the usual menu - an existing highlight you tapped, a
+selection longer than the limit - and every translation carries a **Selection
+menu** button, so the menu you skipped is one tap away.
 
 One thing it cannot override. If you have set KOReader's own action for a
 finished selection to something other than "Ask with popup dialog" (**Settings →
@@ -117,9 +117,9 @@ underneath it.
 
 ### So are words you keep having to look up
 
-The plugin does not translate single words - those belong to your dictionaries,
-which are better at them than any translation model. But it can notice that you
-looked one up, and underline it the next time it turns up.
+A word you hold down goes to your dictionaries, which are better at single words
+than any translation model. But the plugin can notice that you looked one up, and
+underline it the next time it turns up.
 
 <img src="docs/screenshots/marked-words.png" alt="A page of Three Men in a Boat
 on an e-ink screen, with seven faint dotted underlines: four under single words
@@ -294,12 +294,12 @@ so edits are picked up on the next restart.
 Everything has a working default, and the plugin runs without a configuration
 file. Settings live in KOReader's settings directory, so they survive plugin
 updates, and are all edited from **Tools → Offline translate**: the language
-pair, the address the server listens on, whether a multi-word selection opens
-the menu or translates right away, a connection test, and the translation
+pair, the address the server listens on, whether a dragged selection opens the
+menu or translates right away, a connection test, and the translation
 cache.
 
 <img src="docs/screenshots/settings.png" alt="The plugin's settings: the two
-languages, the server address, what a multi-word selection does, a connection
+languages, the server address, what a dragged selection does, a connection
 test, whether translations are remembered, whether remembered phrases are
 underlined, a submenu for words you looked up, the list of remembered
 translations with a count, an item that exports them and one that clears them"

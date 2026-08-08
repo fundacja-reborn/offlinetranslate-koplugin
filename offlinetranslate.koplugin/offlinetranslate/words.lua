@@ -1,12 +1,11 @@
 --[[--
 Where one word ends and the next begins.
 
-Two questions are asked of a piece of text in this plugin, and both of them are
-about word boundaries. Which words a page holds, so that a remembered phrase can
-be recognized on it (`offlinetranslate.marks`). And whether a selection is one
-word or several, which is what decides between the dictionaries and this plugin
-(`main.lua`). They are asked differently and answered differently, so they live
-here together where the difference can be seen.
+Which words a page holds, so that a remembered phrase can be recognized on it
+(`offlinetranslate.marks`), and whether a selection holds a word at all, which is
+what a selection has to do to be this plugin's business (`main.lua`). One
+tokenizer answers both, and it has to: an index built one way and a page read
+another is an index that finds nothing.
 
 **Lua cannot see typographic punctuation.** `%p` and `%s` are `ispunct` and
 `isspace` from the C library, in the C locale, so they answer for ASCII and for
@@ -38,14 +37,6 @@ local BREAKS = {
     -- U+2000..U+207F: the spaces, dashes, quotation marks, ellipsis, bullets,
     -- primes and footnote marks of the General Punctuation block.
     "\226[\128-\129][\128-\191]",
-}
-
---- Characters that stand inside a word rather than between two, in either the
--- typewriter or the typographic spelling. A hyphen is deliberately not one of
--- them (D23): "self-efficacy" is two words, "don't" is one.
-local JOINS = {
-    ["'"] = true,
-    ["\226\128\153"] = true, -- U+2019 right single quotation mark
 }
 
 --- What each edge of a word is allowed to touch: ASCII punctuation and space,
@@ -167,46 +158,21 @@ function Words.whole(haystack, word)
     end
 end
 
---- Whether a character stands between two words, for a reader looking at them.
-local function breaks(char)
-    if JOINS[char] then
-        return false
-    end
-    if #char == 1 then
-        return char:find("[%s%p]") ~= nil
-    end
-    for _, pattern in ipairs(BREAKS) do
-        if char:find(pattern) then
-            return true
-        end
-    end
-    return false
-end
-
---- Whether a piece of text holds more than one word - the question that decides
--- whether a selection is this plugin's business (D23).
+--- Whether a piece of text holds a word at all - which is the whole of what
+-- makes a selection this plugin's business (D24).
 --
--- Not `#Words.split(text) > 1`, and the difference is the point. That tokenizer
--- has to agree with the page, so it breaks on every punctuation mark, hyphen and
--- apostrophe alike. This one answers for what a reader sees: "self-efficacy" is
--- two words joined by a hyphen and worth translating, while "don't" and
--- "Terry's" are one word and belong to the dictionaries.
+-- How many there are is deliberately not asked. Counting words was the old test
+-- ("one word belongs to the dictionaries") and it kept meeting readers from the
+-- wrong side: a dragged `self-efficacy`, then a dragged `Todd's`, each time a
+-- selection menu that did nothing by itself. What the count could never see is
+-- that the reader had already said which of the two paths they wanted, with the
+-- gesture: a long press is the dictionary's and never reaches this plugin, while
+-- dragging is what somebody does when they want the thing they dragged over.
 --
 -- @string text a selection, already cleaned up
 -- @treturn bool
-function Words.several(text)
-    local words, inside = 0, false
-    for _, char in ipairs(util.splitToChars(text)) do
-        if breaks(char) then
-            inside = false
-        elseif not inside then
-            words, inside = words + 1, true
-            if words > 1 then
-                return true
-            end
-        end
-    end
-    return false
+function Words.any(text)
+    return Words.first(text) ~= nil
 end
 
 return Words

@@ -25,35 +25,38 @@ explicitly rather than by omission.
 
 **Cost.** Nothing works until you have a translation server on the device.
 
-## 2. Multi-word selections only; single words stay with the dictionaries
+## 2. The gesture decides: a long press is the dictionary's, a drag is this plugin's
 
-**Decision.** The plugin claims a selection only when it holds more than one
-word. A single word goes to KOReader's StarDict dictionaries, untouched.
+**Decision.** What a reader drags a selection over is translated, be it ten words
+or one. A long press goes to KOReader's StarDict dictionaries, untouched. The
+only selection the plugin passes over is one with no word in it at all.
 
-**Why.** Dictionaries are better at single words than any NMT model: they give
-you inflections, senses and examples. Machine translation is better at the thing
-dictionaries handle badly - a phrase or a whole sentence. Taking single words
-would replace a good answer with a worse one.
+**Why not count words instead.** That was the first rule here - "two words or
+more is a phrase, one word belongs to the dictionaries" - and the argument for it
+still holds: dictionaries give inflections, senses and examples, and machine
+translation is better at what they handle badly. What the count could not see is
+that the reader has already said which of the two they want, with the gesture. It
+also produced an answer nobody wanted: **a dragged single word reached neither**.
+KOReader only calls a selection `is_word_selection` when it came from a press
+that never moved (`ReaderHighlight:onHold`; any pan clears it), so a word dragged
+over is dispatched as an ordinary selection - to the menu, which by itself does
+nothing. Two readers' reports in one morning, first `self-efficacy` and then
+`Todd's`, were the same fault seen through whatever the word-counting rule
+happened to say that day.
 
-**What counts as one word** is what a reader sees, not what a tokenizer says: a
-hyphen joins two words ("self-efficacy", "state-of-the-art") and an apostrophe
-stands inside one ("don't", "Terry's", in either the typewriter or the
-typographic spelling). The test used to be "does it contain whitespace", which
-made a hyphenated compound one word and left it to the dictionaries. That was
-the intended reading until it met a reader: with "translate right away" on,
-selecting `self-efficacy` opened the selection menu and appeared to do nothing,
-because a dragged selection is never KOReader's `is_word_selection` and so never
-reaches the dictionary by itself either.
+**Rejected.** Sending a dragged single word straight to the dictionary instead.
+It keeps the old rule intact, but the selection menu is the only way to highlight
+or copy one word, and that path would have been closed to reach an answer the
+long press already gives.
 
-**Cost.** "e-mail" and "T-shirt" are now phrases, and go to the model rather than
-to a dictionary that would have had an entry for them. A long press on one still
-opens the dictionary: that path belongs to KOReader and is not touched (3), so
-this only decides what a *dragged* selection does.
+**Cost.** Somebody who drags across one word with "translate right away" on gets
+a translation where a dictionary entry would have been better. It costs them one
+tap: the bubble carries a button back to the selection menu, and the long press -
+the gesture readers actually use for a definition - is untouched (3).
 
 **What this does not decide.** Translating a word and marking one are different
-things. The plugin still never translates a single word - but it does underline
-words the reader has looked up, which needs no translation at all, only the
-knowledge that the lookup happened. See 20 and 21.
+things. Marks come from the tally of dictionary lookups, which needs no
+translation at all, only the knowledge that the lookup happened. See 20 and 21.
 
 ## 3. Nothing that a reader already relies on is overridden
 
@@ -117,9 +120,9 @@ question anybody needs.
 
 ## 7. Translating straight from a selection is opt-in, and wraps a core method
 
-**Decision.** Off by default. When on, finishing a multi-word selection
-translates it instead of opening the selection menu, and every result carries a
-button back to that menu.
+**Decision.** Off by default. When on, finishing a dragged selection translates
+it instead of opening the selection menu, and every result carries a button back
+to that menu.
 
 **Why it is a wrapper.** KOReader decides what a finished selection does in a
 closed `if/elseif` over `default_highlight_action`, and the list of actions is a
@@ -372,8 +375,9 @@ and nothing else. A page reading `“self-efficacy` therefore holds a word spell
 every curly quote, guillemet, en dash, em dash, ellipsis and non-breaking space
 in the book - which is to say, for most of the punctuation actually printed in
 one. `offlinetranslate/words.lua` puts a plain space in their place before
-tokenizing, and is shared with the phrase test above (2) so that "what is a
-word" has one answer in this plugin. It stays on top of `util.splitToWords`
+tokenizing, and is the same tokenizer that answers whether a selection holds a
+word at all (2), so that "what is a word" has one answer in this plugin. It
+stays on top of `util.splitToWords`
 rather than replacing it, because that function splits CJK character by
 character, which is the only reason a mark in those scripts can be found at all.
 
