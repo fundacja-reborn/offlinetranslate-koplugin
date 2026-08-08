@@ -337,8 +337,7 @@ cache.
 languages, the server address, what a dragged selection does, a connection
 test, whether translations are remembered, whether remembered phrases are
 underlined, a submenu for words you looked up, the list of remembered
-translations with a count, an item that exports them and one that clears them"
-width="380">
+translations with a count, and an item that exports them" width="380">
 
 The two language items list what the server itself reports it can do, asked
 fresh each time they are opened. That is deliberate: language packs are
