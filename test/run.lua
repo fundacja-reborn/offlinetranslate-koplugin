@@ -1472,16 +1472,35 @@ check("...and then no row shows a count", many_languages[1].mandatory, "en")
 
 -- `Lookups` here is the instance main.lua holds: it was required before the
 -- reload above, which is what makes these two agree about what has been counted.
-local function readerLookingAt(selected_text)
+-- The document answers the way crengine does: asked for the segments of a
+-- range, it gives one rectangle per line the range runs over.
+local segments_asked
+local segmented_document = {
+    getScreenBoxesFromPositions = function(_self, pos0, _pos1, get_segments)
+        segments_asked = get_segments
+        if pos0 == "over-two-lines" then
+            return {
+                { x = 900, y = 200, w = 100, h = 20 },
+                { x = 100, y = 220, w = 60, h = 20 },
+            }
+        elseif pos0 == "off-page" then
+            return {}
+        end
+        return { { x = 100, y = 200, w = 80, h = 20 } }
+    end,
+}
+
+local function readerLookingAt(selected_text, document)
     local widget = { marks = nil }
     return setmetatable({
         marks_widget = widget,
+        document = document,
         ui = { highlight = { selected_text = selected_text } },
     }, { __index = OfflineTranslate }), widget
 end
 
-local function marksAfterLookingUp(word, selected_text)
-    local reader, widget = readerLookingAt(selected_text)
+local function marksAfterLookingUp(word, selected_text, document)
+    local reader, widget = readerLookingAt(selected_text, document)
     reader:onWordLookedUp(word)
     return widget.marks or {}
 end
@@ -1530,6 +1549,52 @@ Config.set("lookup_threshold", 1)
 Lookups.clear()
 check("with the threshold at one, the first lookup is the crossing",
     #marksAfterLookingUp("wander", { text = "wander", sboxes = on_screen }), 1)
+
+-- A word broken across a line end. The selection carries one rectangle for it,
+-- and that one is the bounding box of two lines - left margin to right - so a
+-- rule along its foot would underline the whole lower line. The document is
+-- asked for the segments instead.
+Lookups.clear()
+local wrapped_word = marksAfterLookingUp("intermingled", {
+    text = "intermingled",
+    pos0 = "over-two-lines",
+    pos1 = "over-two-lines-end",
+    sboxes = { { x = 100, y = 200, w = 900, h = 40 } },
+}, segmented_document)
+check("a word broken across a line end is underlined line by line",
+    #wrapped_word[1].boxes, 2)
+check("on the first line, from where the word starts",
+    wrapped_word[1].boxes[1].x, 900)
+check("and on the second, stopping where it ends",
+    wrapped_word[1].boxes[2].w, 60)
+check("which is what asking for the segments means", segments_asked, true)
+
+-- A word on one line is the same question with one answer, and the bounding box
+-- it would have used is that same rectangle.
+Lookups.clear()
+local one_line = marksAfterLookingUp("wander", {
+    text = "wander",
+    pos0 = "on-one-line",
+    pos1 = "on-one-line-end",
+    sboxes = on_screen,
+}, segmented_document)
+check("a word on one line is underlined once", #one_line[1].boxes, 1)
+
+-- A document with no segments to give is not left with nothing to draw: a paged
+-- one has no such call, and there a word cannot be broken across lines anyway.
+Lookups.clear()
+local no_call = marksAfterLookingUp("wander", { text = "wander", sboxes = on_screen })
+check("without that call the selection's own rectangle is used",
+    no_call[1].boxes[1].x, 100)
+Lookups.clear()
+local no_answer = marksAfterLookingUp("wander", {
+    text = "wander",
+    pos0 = "off-page",
+    pos1 = "off-page-end",
+    sboxes = on_screen,
+}, segmented_document)
+check("and when the call answers with nothing, the same",
+    no_answer[1].boxes[1].x, 100)
 
 -- The promise the feature makes when it is off.
 Config.set("mark_looked_up", false)

@@ -705,8 +705,7 @@ function OfflineTranslate:markLookedUpWord(word)
         return
     end
     local selected = self.ui.highlight and self.ui.highlight.selected_text
-    local boxes = selected and selected.sboxes
-    if not boxes or #boxes == 0 or not selected.text then
+    if not selected or not selected.text then
         return
     end
     local text = Marks.normalize(word)
@@ -714,6 +713,10 @@ function OfflineTranslate:markLookedUpWord(word)
     -- dictionary was asked. They differ when KOReader tidied one into the other,
     -- and rectangles from a different word would underline the wrong thing.
     if Marks.normalize(util.cleanupSelectedText(selected.text)) ~= text then
+        return
+    end
+    local boxes = self:selectedWordBoxes(selected)
+    if not boxes then
         return
     end
     local lang = Config.get("source_lang")
@@ -729,6 +732,44 @@ function OfflineTranslate:markLookedUpWord(word)
         boxes = boxes,
     }
     self.marks_widget.marks = marks
+end
+
+--- The rectangles to underline a selected word with, one per line it runs over.
+--
+-- **Not the ones the selection is carrying.** `ReaderHighlight` keeps a word
+-- selection's rectangles as `{ word.sbox }` - a single box, however many lines
+-- the word covers - and `CreDocument:getWordFromPosition` fills that in with
+-- `Geom.boundingBox` of the line segments it found. A word broken across a line
+-- end has segments on two lines, so their bounding box is the whole block
+-- between them, left margin to right, and a rule along its foot underlines the
+-- entire lower line. A phrase never showed this: its rectangles come from
+-- `getTextFromPositions`, which hands back the segments themselves.
+--
+-- Those segments are one question away, and it is a quiet question: this is the
+-- call `ReaderView` makes for every saved highlight it draws, and it is not
+-- among the ones that leave crengine's own selection changed (`credocument.lua`
+-- lists those, and `findText` is one of them - which is why `Marks.locate`
+-- cleans up after itself, and why this path cannot simply refresh).
+--
+-- What the selection carries is still the answer for a document that has no such
+-- method. That means a paged one, where the marks pipeline does not run anyway.
+--
+-- @tparam table selected `ReaderHighlight.selected_text`
+-- @treturn table|nil rectangles, nil when there are none to draw
+function OfflineTranslate:selectedWordBoxes(selected)
+    if selected.pos0 and selected.pos1 and self.document
+        and type(self.document.getScreenBoxesFromPositions) == "function" then
+        local segments = self.document:getScreenBoxesFromPositions(
+            selected.pos0, selected.pos1, true)
+        if segments and #segments > 0 then
+            return segments
+        end
+    end
+    local sboxes = selected.sboxes
+    if sboxes and #sboxes > 0 then
+        return sboxes
+    end
+    return nil
 end
 
 --- What to translate instead of opening the selection menu, or nil to let the
