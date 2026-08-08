@@ -465,14 +465,32 @@ is actually underlining. Without it the two kinds of mark would not behave
 alike - a tapped phrase offers "Learned" in its bubble and a tapped word would
 offer nothing.
 
-**A word is underlined the moment it crosses the threshold**, on the page its
-definition is open over, and without asking the document anything. A full
-refresh would search, and searching ends in `clearSelection`, which would take
-the highlight that lookup is about with it. No search is needed: the word is the
-one under the reader's finger, and the gesture that asked for the definition has
-already worked out its rectangles - `ReaderHighlight` is still holding them. The
-mark is added to the page as it stands and replaced by the real one at the next
-page event.
+**A word is underlined everywhere it stands on the page**, the moment it crosses
+the threshold, on the page its definition is open over. That is the state the
+next page event reaches anyway; marking the one occurrence under the reader's
+finger and leaving its neighbours bare, until a page turn made for something
+else fills them in, reads as the plugin changing its mind about them.
+
+Which means a full refresh, and a refresh searches - and searching ends in
+`clearSelection`, taking the highlight that lookup is about with it. Two things
+make that affordable. The selection is given back afterwards, from the xpointers
+`ReaderHighlight` is still holding, the same way it is given back under a bubble
+(decision 22). And the rectangles the popup places itself by are worked out
+before the plugin hears about the lookup at all, so nothing a search does can
+move the definition off the word.
+
+A search can still lose this word: a hit may come back without rectangles, and
+an ambiguous one is dropped rather than guessed at. Everywhere else a missing
+underline reads as a word not looked up often enough - here it would read as
+nothing having happened, in front of somebody who has just asked what the word
+means. So the mark placed from the selection stays, as the answer for that case
+alone, and is replaced by the real one at the next page event.
+
+**Forgetting a mark takes every occurrence of it off the screen**, one screen
+region per underline. Neither the bubble nor the dictionary popup sits over the
+words it is about, so nothing repaints them by itself; and one region around all
+of them would be the size of the page when two occurrences fall in opposite
+corners, which is a full refresh in all but name.
 
 **Cost, accepted knowingly.** More marks on a page means more taps intercepted
 before they can turn it. The threshold is the mitigation, and it is in the
