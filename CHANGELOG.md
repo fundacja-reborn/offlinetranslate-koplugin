@@ -13,6 +13,41 @@ release has moved or rewritten them.
 [releases]: https://github.com/fundacja-reborn/offlinetranslate-koplugin/releases
 [semver]: https://semver.org/
 
+## [0.6.0] - 2026-08-08
+
+The plugin does what it is for without being asked first. Four defaults change,
+and every one of them is still a switch in **Tools → Offline translate**.
+
+### Changed
+
+- **A selection translates as you let go, with no menu in between.** Until 0.5.x
+  a dragged selection opened KOReader's selection menu and the translation was an
+  entry in it. Nothing is taken away: every translation carries a **Selection
+  menu** button, and everything this mode declines - a tapped highlight, a
+  selection with no word in it, one past the length limit, a translation that
+  failed - opens the menu exactly as before. One thing has not changed: if
+  KOReader's own **Long-press on text** is set to anything other than "Ask with
+  popup dialog", that setting still wins and this one does nothing.
+- **Underlining is on out of the box**, for remembered phrases and for words you
+  look up alike. Both switches were off until 0.5.x. The argument that kept them
+  off - that changing what a page looks like is a regression for a reader who
+  never asked for it - was aimed at the wrong reader: the one who never wanted a
+  changed page is the one who never installed a translation plugin.
+- **A word is underlined from the first lookup**, not the second. A word you had
+  to look up is a word you did not know, which is the whole of what a mark
+  claims. **Underline after** still raises it to two, three or five if you would
+  rather mark only the words that keep defeating you.
+- Dictionary lookups are therefore counted from the moment the plugin is
+  installed. That record stays on the device, like everything else here, and
+  KOReader has been keeping a lookup history of its own all along - it is the
+  same one **Import from KOReader's lookup history** reads.
+
+**Upgrading from 0.5.x changes what selecting text does, and what a page looks
+like.** If you left these switches alone, dragging out a selection will translate
+it and underlines will start appearing once you restart. Every one of them is a
+tap away in **Tools → Offline translate**, and nothing that has been counted or
+remembered is touched either way.
+
 ## [0.5.0] - 2026-08-08
 
 The gesture decides what gets translated, and marks survive the punctuation
@@ -209,6 +244,7 @@ First release.
   sentence boundaries. The reasoning for this and every other choice is in
   [DECISIONS.md](DECISIONS.md).
 
+[0.6.0]: https://github.com/fundacja-reborn/offlinetranslate-koplugin/releases/tag/v0.6.0
 [0.5.0]: https://github.com/fundacja-reborn/offlinetranslate-koplugin/releases/tag/v0.5.0
 [0.4.1]: https://github.com/fundacja-reborn/offlinetranslate-koplugin/releases/tag/v0.4.1
 [0.4.0]: https://github.com/fundacja-reborn/offlinetranslate-koplugin/releases/tag/v0.4.0

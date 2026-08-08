@@ -177,6 +177,19 @@ reset({})
 check("libre list unreachable",
     select(2, provider("libretranslate"):listLanguages()), "unreachable")
 
+-- Built-in defaults -----------------------------------------------------------
+
+-- Has to run before the first Config.set in this file: Config opens the
+-- settings store once and keeps it, so every later case is reading a store
+-- something has already written to. These are what a fresh install gets, and
+-- what a reader who never opens the menu lives with, so they are worth pinning
+-- down rather than leaving to a smoke test nobody repeats.
+check("default marks phrases", Config.get("mark_remembered"), true)
+check("default marks looked-up words", Config.get("mark_looked_up"), true)
+check("default underlines on the first lookup", Config.get("lookup_threshold"), 1)
+check("default remembers translations", Config.get("cache_enabled"), true)
+check("default translates without the menu", Config.get("auto_translate"), true)
+
 -- Facade ---------------------------------------------------------------------
 
 Config.set("provider", "libretranslate")
@@ -546,7 +559,10 @@ end
 
 check("wrapper installed", plugin.core_highlight_menu ~= nil, true)
 
--- Default: the setting is off, so nothing changes for anyone.
+-- Switched off, which stopped being the default in 0.6.0. The core menu has to
+-- open untouched: that is the whole of what the off position promises, and it
+-- is now a position somebody has to choose rather than one they are left in.
+Config.set("auto_translate", false)
 selectionMenu("lonely village")
 check("menu opens when the setting is off", #core_menu_calls, 1)
 check("nothing translated when the setting is off", #translated_calls, 0)
