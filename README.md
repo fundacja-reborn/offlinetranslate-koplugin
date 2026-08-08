@@ -1,8 +1,8 @@
 # Offline Translate for KOReader
 
-A KOReader plugin that translates what you select with a neural machine
-translation engine running **on your device**, and shows the result in a bubble
-anchored to the selection.
+A [KOReader](https://github.com/koreader/koreader) plugin that translates what
+you select with a neural machine translation engine running **on your device**,
+and shows the result in a bubble anchored to the selection.
 
 No cloud service, no account, no text leaving the device.
 
@@ -222,10 +222,10 @@ reflowable formats, not in PDF.
 
 ## Requirements
 
-KOReader, and a translation server answering on loopback. `127.0.0.1` is the
-device itself: the server is an app running on the same reader, not a machine
-somewhere else, which is why the plugin never asks to turn on Wi-Fi and why your
-text has nowhere to go.
+[KOReader](https://github.com/koreader/koreader), and a translation server
+answering on loopback. `127.0.0.1` is the device itself: the server is an app
+running on the same reader, not a machine somewhere else, which is why the
+plugin never asks to turn on Wi-Fi and why your text has nowhere to go.
 
 ### On an e-ink reader (Android)
 
