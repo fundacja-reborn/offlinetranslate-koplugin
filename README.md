@@ -280,6 +280,34 @@ Anything that speaks the LibreTranslate API will do - `POST /translate` and
 `GET /languages` are all this plugin asks for. The address is a setting, and any
 loopback address is fine.
 
+## Compatibility
+
+The plugin is pure Lua and uses only what KOReader already ships, so it runs
+wherever KOReader does. What decides whether it is useful on a given device is
+whether that device can answer on `127.0.0.1`.
+
+| | |
+| --- | --- |
+| **Tested daily** | Onyx Boox Page - Android, e-ink - with Translator |
+| **Tested in development** | KOReader desktop build on macOS, with LibreTranslate in Docker |
+| **Should work, untested** | any Android e-ink reader that can run Translator |
+| **Runs, but with nothing to talk to** | Kobo, Kindle, PocketBook and other non-Android readers, where no on-device translation server exists that we know of |
+
+On a reader with no server of its own you can point the plugin at a machine on
+your network, and it will work - but it asks you to confirm first, because at
+that moment your text starts leaving the device, which is the one thing this
+plugin exists to prevent. Nobody should end up there by accident.
+
+Two more limits worth knowing, neither of them device-specific:
+
+- **Underlines need a reflowable format.** EPUB, FB2, MOBI and the rest are
+  marked; PDF is not. Translating a selection in a PDF uses a separate path for
+  placing the bubble, which is written but has not been verified on a device.
+- **Matching is literal.** "the old man" is not recognized in "the old men", so a
+  heavily inflecting language hides more marks than English does. What survives
+  that are short fixed expressions, which is where a phrase translation earns its
+  keep anyway.
+
 ## Install
 
 Download the zip from the
