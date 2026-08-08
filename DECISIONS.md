@@ -27,17 +27,28 @@ explicitly rather than by omission.
 
 ## 2. Multi-word selections only; single words stay with the dictionaries
 
-**Decision.** The plugin claims a selection only when it contains whitespace
-after cleanup. A single word goes to KOReader's StarDict dictionaries,
-untouched.
+**Decision.** The plugin claims a selection only when it holds more than one
+word. A single word goes to KOReader's StarDict dictionaries, untouched.
 
 **Why.** Dictionaries are better at single words than any NMT model: they give
 you inflections, senses and examples. Machine translation is better at the thing
 dictionaries handle badly - a phrase or a whole sentence. Taking single words
 would replace a good answer with a worse one.
 
-**Cost.** A hyphenated or apostrophed word is one word, and the plugin ignores
-it. That is the intended reading.
+**What counts as one word** is what a reader sees, not what a tokenizer says: a
+hyphen joins two words ("self-efficacy", "state-of-the-art") and an apostrophe
+stands inside one ("don't", "Terry's", in either the typewriter or the
+typographic spelling). The test used to be "does it contain whitespace", which
+made a hyphenated compound one word and left it to the dictionaries. That was
+the intended reading until it met a reader: with "translate right away" on,
+selecting `self-efficacy` opened the selection menu and appeared to do nothing,
+because a dragged selection is never KOReader's `is_word_selection` and so never
+reaches the dictionary by itself either.
+
+**Cost.** "e-mail" and "T-shirt" are now phrases, and go to the model rather than
+to a dictionary that would have had an entry for them. A long press on one still
+opens the dictionary: that path belongs to KOReader and is not touched (3), so
+this only decides what a *dragged* selection does.
 
 **What this does not decide.** Translating a word and marking one are different
 things. The plugin still never translates a single word - but it does underline
@@ -353,6 +364,19 @@ One hash lookup per word on the page, and the cost does not grow with the cache.
 Measured on the target device with an index of 5000 phrases: 1-2 ms per page
 turn, against 9-12 ms for the shape this avoids.
 
+**Which means both sides have to agree on where a word ends.** They did not, for
+every book set in real typography. `util.splitToWords` splits on `[%s%p]+`, and
+Lua's `%p` and `%s` are `ispunct` and `isspace` in the C locale: they know ASCII
+and nothing else. A page reading `“self-efficacy` therefore holds a word spelled
+`“self`, a phrase filed under `self` was invisible on it, and the same went for
+every curly quote, guillemet, en dash, em dash, ellipsis and non-breaking space
+in the book - which is to say, for most of the punctuation actually printed in
+one. `offlinetranslate/words.lua` puts a plain space in their place before
+tokenizing, and is shared with the phrase test above (2) so that "what is a
+word" has one answer in this plugin. It stays on top of `util.splitToWords`
+rather than replacing it, because that function splits CJK character by
+character, which is the only reason a mark in those scripts can be found at all.
+
 **Off by default.** It changes what a page looks like, and that is the
 definition of a regression for somebody who did not ask for it.
 
@@ -457,6 +481,13 @@ which is the ordinary case, nothing extra is asked of the document.
 A document that cannot answer that question loses the ambiguous marks rather
 than guessing. An underline in the wrong place reads as a bug; a missing one
 reads as a word not looked up often enough.
+
+**A word the page tokenizer splits in two** - "self-efficacy", "don't" - can
+never be one of the page's own words, so asking the page how many times it holds
+that word answered nothing, every time, and a hyphenated word looked up twenty
+times stayed bare. Those are counted by what stands on either side of them
+instead. The page's own words still answer for everything else, because they are
+also what makes a word findable in a script that has no spaces in it.
 
 **"Learned" goes in the dictionary popup.** `ReaderDictionary:addToDictButtons`
 is a documented extension point for plugins, which is how `vocabbuilder` adds

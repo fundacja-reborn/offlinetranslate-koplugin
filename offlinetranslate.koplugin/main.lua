@@ -31,6 +31,7 @@ local Marks = require("offlinetranslate/marks")
 local MarksWidget = require("offlinetranslate/markswidget")
 local Remembered = require("offlinetranslate/remembered")
 local Translator = require("offlinetranslate/translator")
+local Words = require("offlinetranslate/words")
 local _ = require("offlinetranslate/i18n")
 
 local OfflineTranslate = WidgetContainer:extend{
@@ -61,15 +62,15 @@ local function providerName(provider)
 end
 
 --- Whether a selection is this plugin's business. A single word belongs to the
--- built-in dictionaries, and taking it would change a path readers already
--- rely on. Whitespace after cleanup is the whole test: a hyphen or an
--- apostrophe does not split a word, while a selection running across a line
--- break carries a newline and counts.
+-- built-in dictionaries, and taking it would change a path readers already rely
+-- on. More than one word is the whole test, and what counts as one is
+-- `Words.several`: a hyphen joins two words and an apostrophe stands inside one,
+-- so "self-efficacy" is a phrase and "don't" is not.
 local function isPhrase(text)
     if type(text) ~= "string" then
         return false
     end
-    return util.cleanupSelectedText(text):find("%s") ~= nil
+    return Words.several(util.cleanupSelectedText(text))
 end
 
 --- Length of a selection in characters.

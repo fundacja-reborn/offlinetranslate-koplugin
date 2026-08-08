@@ -24,8 +24,8 @@ screen with its English translation in a bubble above the selection" width="380"
 
 | Selection | Handled by |
 | --- | --- |
-| a single word | KOReader's built-in StarDict dictionaries, untouched |
-| two words or more | this plugin: "Translate (offline)" in the selection menu |
+| a single word ("don't", "Terry's") | KOReader's built-in StarDict dictionaries, untouched |
+| two words or more, hyphens included ("self-efficacy") | this plugin: "Translate (offline)" in the selection menu |
 
 The plugin does not replace KOReader's dictionary path, does not override the
 built-in `Translator`, and does not change what a long press on a single word

@@ -290,7 +290,7 @@ check("phrase shows the button", shownFor("lonely village"), true)
 check("sentence shows the button", shownFor("He was born in a lonely village."), true)
 check("selection across a line break", shownFor("lonely\nvillage"), true)
 check("single word stays with the dictionary", shownFor("village"), false)
-check("hyphen does not split a word", shownFor("well-known"), false)
+check("hyphen joins two words the button is for", shownFor("well-known"), true)
 check("apostrophe does not split a word", shownFor("don't"), false)
 check("padded single word", shownFor("  village \n"), false)
 check("no selection at all", shownFor(nil), false)
@@ -559,6 +559,20 @@ check("translation knows the menu never opened", translated_calls[1].auto, true)
 selectionMenu("village")
 check("single word still opens the menu", #core_menu_calls, 1)
 check("single word never translated", #translated_calls, 0)
+
+-- What a reader sees as two words is two words (D2): a hyphen joins two of them,
+-- while an apostrophe - typewriter or typographic - stands inside one.
+selectionMenu("self-efficacy")
+check("a hyphenated compound is a phrase", #core_menu_calls, 0)
+check("and it is translated whole", translated_calls[1].text, "self-efficacy")
+
+selectionMenu("don't")
+check("an apostrophed word opens the menu", #core_menu_calls, 1)
+check("an apostrophed word is left to the dictionaries", #translated_calls, 0)
+
+selectionMenu("Terry’s")
+check("a typographic apostrophe is no different", #core_menu_calls, 1)
+check("...and that word is left alone too", #translated_calls, 0)
 
 selectionMenu("lonely village", 7)
 check("tapping a saved highlight opens the menu", #core_menu_calls, 1)
@@ -1055,6 +1069,51 @@ os.remove(export_path)
 check("a directory that is not there is reported, not raised",
     Export.write(state.data_dir .. "/no-such-directory/x.tsv", "x"), nil)
 
+-- Where one word ends and the next begins -------------------------------------
+
+-- Lua's %p and %s answer for ASCII and nothing else, so a page set in real
+-- typography hands `util.splitToWords` back words with the punctuation still
+-- attached: `“self` for a line reading “self-efficacy, and the same for a word
+-- standing after an em dash. A phrase filed under "self" was then invisible on
+-- the one page that opens it with a quotation mark.
+local Words = require("offlinetranslate/words")
+local EM_DASH = "\226\128\148" -- U+2014, as a book sets it
+
+check("a word behind a curly quote is that word", Words.first("“self-efficacy"), "self")
+check("a word behind a Polish opening quote", Words.first("„stary"), "stary")
+check("a word behind a guillemet", Words.first("«le"), "le")
+check("a word behind an opening single quote", Words.first("‘old"), "old")
+check("a word after an em dash", #Words.split("performance”" .. EM_DASH .. "a"), 2)
+check("a non-breaking space separates two words", #Words.split("mots\194\160aussi"), 2)
+check("an ellipsis is not part of the word before it", Words.first("wait…"), "wait")
+check("ASCII punctuation is still what it was", #Words.split("\"left to spare,\""), 3)
+check("a page with nothing on it holds no words", #Words.split(""), 0)
+
+-- The other question, and it is not the same one: whether a selection is one
+-- word or several (D2). A hyphen joins two words, an apostrophe stands inside
+-- one - which is why this cannot be `#Words.split(text) > 1`, where both of them
+-- break.
+check("a hyphenated compound is several words", Words.several("self-efficacy"), true)
+check("however many of them there are", Words.several("state-of-the-art"), true)
+check("a word broken at a line end is still one word", Words.several("state-"), false)
+check("an apostrophe is part of the word", Words.several("don't"), false)
+check("in the typographic spelling too", Words.several("Terry’s"), false)
+check("a word inside quotation marks is one word", Words.several("«mot»"), false)
+check("two words are two words", Words.several("left to spare"), true)
+check("a selection across a line break as well", Words.several("lonely\nvillage"), true)
+check("punctuation on its own is not a word", Words.several("…"), false)
+check("nor is nothing at all", Words.several(""), false)
+
+-- Whole-word counting, for the words the page tokenizer splits in two and can
+-- therefore never hold under their own name.
+check("a hyphenated word is counted where it stands",
+    Words.whole("called self-efficacy, and “self-efficacy is", "self-efficacy"), 2)
+check("an apostrophed word too", Words.whole("don't stop, don't", "don't"), 2)
+check("but not inside a longer word", Words.whole("humanity waited", "man"), 0)
+check("the edges of the text count as edges", Words.whole("man", "man"), 1)
+check("and so does an em dash",
+    Words.whole("the man" .. EM_DASH .. "a man", "man"), 2)
+
 -- Marking remembered phrases on the page --------------------------------------
 
 local Marks = require("offlinetranslate/marks")
@@ -1105,6 +1164,12 @@ check("counted for every time the page holds it", on_page[2].count, 2)
 check("and once when it holds it once", on_page[1].count, 1)
 check("a phrase that is not there is not found",
     #Marks.candidates(index, "Nothing of the sort."), 0)
+
+-- The same page as a book sets it. The phrase opens right behind a quotation
+-- mark, which used to leave it filed under a word the page did not appear to
+-- hold.
+check("a phrase behind a curly quote is still on the page",
+    #Marks.candidates(index, "He found that “to wander home is the whole of it"), 1)
 
 local crowded, crowded_page = {}, {}
 for i = 1, 30 do
@@ -1397,6 +1462,18 @@ check("where nothing is ambiguous the two numbers agree", clean_man.count, 2)
 check("...which is what says no checking is needed", clean_man.bound, 2)
 check("a word that is only ever inside another word is not on the page",
     #Marks.candidates(man_index, "Humanity waited."), 0)
+
+-- A word the page tokenizer splits in two has no token of its own to be counted
+-- by: "self-efficacy" is "self" and "efficacy" to it, so the page was asked for a
+-- word it could never answer for, and the dots never appeared.
+local compound_index = Marks.buildIndex({}, {
+    { key = "en\0self-efficacy", lang = "en", text = "self-efficacy", count = 2 },
+}, "en", "pl")
+local compound = Marks.candidates(compound_index,
+    "called self-efficacy, and “self-efficacy is both")[1]
+check("a hyphenated word is on the page", compound ~= nil, true)
+check("wherever it stands on it", compound.count, 2)
+check("and the search is let as far as the letters go", compound.bound, 2)
 
 -- Placing them. This document answers like crengine: findText matches letters,
 -- so it offers the "man" inside "human" first, and only getWordFromPosition can
