@@ -55,19 +55,22 @@ thing you need to compare against.
 window, with the original Polish text below it under the heading Original"
 width="380">
 
-### Skipping the menu: translate as soon as you let go
+### No menu in between: the translation arrives as you let go
 
-If translating is mostly what you select text for, the menu in between is a step
-you can remove. In **Tools → Offline translate**, set **"After dragging out a
-selection"** to **"Translate right away"**. Letting go then goes straight to the
-translation, in a bubble over the sentence it came from.
+Letting go of a selection goes straight to the translation, in a bubble over the
+sentence it came from. That is what happens out of the box: translating is what
+you dragged the selection out for, and the menu in between asks a question you
+have already answered.
 
-It is off until you ask for it, and that is deliberate: with it on, selecting
-text stops doing what KOReader does, and nobody should run into that without
-having chosen it. A long press still opens your dictionary, everything the plugin
-does not claim still opens the usual menu - an existing highlight you tapped, a
-selection longer than the limit - and every translation carries a **Selection
-menu** button, so the menu you skipped is one tap away.
+If you would rather have the menu, **Tools → Offline translate → "After dragging
+out a selection" → "Open the selection menu"** puts it back, and the plugin
+becomes one more entry in it.
+
+Nothing is taken away either way. A long press still opens your dictionary,
+everything the plugin does not claim still opens the usual menu - an existing
+highlight you tapped, a selection longer than the limit, a translation that
+failed - and every translation carries a **Selection menu** button, so
+highlighting, copying or a note is one tap from the bubble.
 
 One thing it cannot override. If you have set KOReader's own action for a
 finished selection to something other than "Ask with popup dialog" (**Settings →

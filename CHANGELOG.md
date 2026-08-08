@@ -15,10 +15,19 @@ release has moved or rewritten them.
 
 ## [0.6.0] - 2026-08-08
 
-Marks are what the plugin is for, so they no longer wait to be asked for.
+The plugin does what it is for without being asked first. Four defaults change,
+and every one of them is still a switch in **Tools → Offline translate**.
 
 ### Changed
 
+- **A selection translates as you let go, with no menu in between.** Until 0.5.x
+  a dragged selection opened KOReader's selection menu and the translation was an
+  entry in it. Nothing is taken away: every translation carries a **Selection
+  menu** button, and everything this mode declines - a tapped highlight, a
+  selection with no word in it, one past the length limit, a translation that
+  failed - opens the menu exactly as before. One thing has not changed: if
+  KOReader's own **Long-press on text** is set to anything other than "Ask with
+  popup dialog", that setting still wins and this one does nothing.
 - **Underlining is on out of the box**, for remembered phrases and for words you
   look up alike. Both switches were off until 0.5.x. The argument that kept them
   off - that changing what a page looks like is a regression for a reader who
@@ -33,14 +42,11 @@ Marks are what the plugin is for, so they no longer wait to be asked for.
   KOReader has been keeping a lookup history of its own all along - it is the
   same one **Import from KOReader's lookup history** reads.
 
-Translating right away is **not** affected and stays off: skipping the selection
-menu changes what a gesture does, which is a different thing from what a page
-looks like.
-
-**Upgrading from 0.5.x changes your pages.** If you left either switch alone,
-underlines will appear once you restart. Both are still in **Tools → Offline
-translate**, one tap each, and nothing that has been counted or remembered is
-touched either way.
+**Upgrading from 0.5.x changes what selecting text does, and what a page looks
+like.** If you left these switches alone, dragging out a selection will translate
+it and underlines will start appearing once you restart. Every one of them is a
+tap away in **Tools → Offline translate**, and nothing that has been counted or
+remembered is touched either way.
 
 ## [0.5.0] - 2026-08-08
 

@@ -188,9 +188,7 @@ check("default marks phrases", Config.get("mark_remembered"), true)
 check("default marks looked-up words", Config.get("mark_looked_up"), true)
 check("default underlines on the first lookup", Config.get("lookup_threshold"), 1)
 check("default remembers translations", Config.get("cache_enabled"), true)
--- The one that stays off: with it on, a finished selection stops opening the
--- menu KOReader opens, which is a different thing from marking a page.
-check("default leaves the selection menu alone", Config.get("auto_translate"), false)
+check("default translates without the menu", Config.get("auto_translate"), true)
 
 -- Facade ---------------------------------------------------------------------
 
@@ -561,7 +559,10 @@ end
 
 check("wrapper installed", plugin.core_highlight_menu ~= nil, true)
 
--- Default: the setting is off, so nothing changes for anyone.
+-- Switched off, which stopped being the default in 0.6.0. The core menu has to
+-- open untouched: that is the whole of what the off position promises, and it
+-- is now a position somebody has to choose rather than one they are left in.
+Config.set("auto_translate", false)
 selectionMenu("lonely village")
 check("menu opens when the setting is off", #core_menu_calls, 1)
 check("nothing translated when the setting is off", #translated_calls, 0)

@@ -46,10 +46,20 @@ local DEFAULTS = {
     source_lang = "en",
     target_lang = "pl",
     cache_enabled = true,
-    -- Off, and it has to stay off by default: with this on, a finished
-    -- selection stops opening the menu KOReader opens, and someone who never
-    -- asked for that would read it as the reader breaking.
-    auto_translate = false,
+    -- On. Translating is what somebody who installed this dragged out the
+    -- selection for, and the menu in between asks a question they have already
+    -- answered. Nothing is taken away by it: every translation carries a
+    -- `Selection menu` button, so highlighting, copying and notes are a tap
+    -- away rather than gone, and everything this mode declines - a tapped
+    -- highlight, a selection with no word in it, one past the length limit, a
+    -- translation that failed - opens the menu KOReader would have opened. See
+    -- `OfflineTranslate:autoTranslatableText`.
+    --
+    -- Not a setting this plugin fully owns, which is worth knowing before
+    -- reading a report that it does nothing: KOReader's own long-press action
+    -- decides first, and anything other than "Ask with popup dialog" leaves
+    -- this inert.
+    auto_translate = true,
     -- On. Unlike the setting above, this one is the plugin: reading a page and
     -- seeing what you have already had to look up is the whole feature, and
     -- somebody who installed a translation plugin has asked for it. It was off
