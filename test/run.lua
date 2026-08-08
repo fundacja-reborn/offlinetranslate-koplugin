@@ -1490,17 +1490,20 @@ local segmented_document = {
     end,
 }
 
-local function readerLookingAt(selected_text, document)
+-- `rolling` is what decides whether the refresh in front of this one has a page
+-- to read: `visiblePageText` answers for crengine documents and no others, so a
+-- reader without it exercises the mark placed from the selection alone.
+local function readerLookingAt(selected_text, document, rolling)
     local widget = { marks = nil }
     return setmetatable({
         marks_widget = widget,
         document = document,
-        ui = { highlight = { selected_text = selected_text } },
+        ui = { rolling = rolling, highlight = { selected_text = selected_text } },
     }, { __index = OfflineTranslate }), widget
 end
 
-local function marksAfterLookingUp(word, selected_text, document)
-    local reader, widget = readerLookingAt(selected_text, document)
+local function marksAfterLookingUp(word, selected_text, document, rolling)
+    local reader, widget = readerLookingAt(selected_text, document, rolling)
     reader:onWordLookedUp(word)
     return widget.marks or {}
 end
@@ -1595,6 +1598,118 @@ local no_answer = marksAfterLookingUp("wander", {
 }, segmented_document)
 check("and when the call answers with nothing, the same",
     no_answer[1].boxes[1].x, 100)
+
+-- Every occurrence on the page, not only the one under the finger --------------
+
+-- A document that answers about the page the way crengine does: the text the
+-- reader can see, and one hit per occurrence when asked to find something in it.
+local searched, restored
+local page_document = {
+    getTextFromPositions = function()
+        return { text = "The mist rose. The mist stayed." }
+    end,
+    findText = function(_self, pattern, _origin, _direction, _ci, _page, _regex, max_hits)
+        searched = pattern
+        local hits = {}
+        for i = 1, max_hits do
+            hits[i] = { start = "hit" .. i, ["end"] = "hit" .. i .. "-end" }
+        end
+        return hits
+    end,
+    -- "sel" is what the selection carries; the rest are what the search found.
+    getScreenBoxesFromPositions = function(_self, pos0)
+        if pos0 == "sel" then
+            return on_screen
+        end
+        return { { x = (tonumber(pos0:match("^hit(%d)")) or 1) * 300, y = 400, w = 80, h = 20 } }
+    end,
+    clearSelection = function() end,
+    getTextFromXPointers = function() restored = true end,
+}
+
+local selected_mist = { text = "mist", pos0 = "sel", pos1 = "sel-end", sboxes = on_screen }
+
+Config.set("lookup_threshold", 2)
+Lookups.clear()
+Lookups.record("en", "mist")
+local repeated = marksAfterLookingUp("mist", selected_mist, page_document, true)
+check("the crossing underlines every occurrence on the page", #repeated, 2)
+check("which took a search for the word", searched, "mist")
+check("the first is where the page says it is", repeated[1].boxes[1].x, 300)
+check("and the second too, rather than under the finger", repeated[2].boxes[1].x, 600)
+check("the selection the definition is about is put back after it",
+    restored, true)
+
+-- The safety net. A word whose letters also sit inside a longer word on this
+-- page is dropped by `Marks.locate` when the document will not say which hit is
+-- which - and a reader who has just asked what "man" means would see nothing.
+local mute_page_document = {
+    getTextFromPositions = function()
+        return { text = "A human hand. The man stopped." }
+    end,
+    findText = page_document.findText,
+    getScreenBoxesFromPositions = page_document.getScreenBoxesFromPositions,
+    clearSelection = function() end,
+    getTextFromXPointers = function() end,
+}
+Lookups.clear()
+Lookups.record("en", "man")
+local ambiguous = marksAfterLookingUp("man",
+    { text = "man", pos0 = "sel", pos1 = "sel-end", sboxes = on_screen },
+    mute_page_document, true)
+check("a hit the document will not vouch for underlines nothing", #ambiguous, 1)
+check("but the word looked up is still underlined, from the selection",
+    ambiguous[1].boxes[1].x, 100)
+
+-- Same net, the other way a search comes back empty.
+local blind_document = {
+    getTextFromPositions = page_document.getTextFromPositions,
+    findText = function() return nil end,
+    getScreenBoxesFromPositions = page_document.getScreenBoxesFromPositions,
+    clearSelection = function() end,
+    getTextFromXPointers = function() end,
+}
+Lookups.clear()
+Lookups.record("en", "mist")
+local unfound = marksAfterLookingUp("mist", selected_mist, blind_document, true)
+check("a search that finds nothing at all leaves the word underlined once",
+    #unfound, 1)
+check("under the finger, where it certainly is", unfound[1].boxes[1].x, 100)
+
+-- Taking them off the screen again ---------------------------------------------
+
+-- What "Learned" has to undo. The marks go from the widget by themselves; the
+-- dots are still on the screen, because neither the bubble nor the dictionary
+-- popup was ever over them.
+local forgetful, forgetful_widget = readerLookingAt(nil, page_document, true)
+forgetful.view = { dialog = "reader" }
+forgetful_widget.marks = {
+    { text = "mist", kind = "word", boxes = { { x = 300, y = 400, w = 80, h = 20 } } },
+    { text = "mist", kind = "word", boxes = { { x = 600, y = 400, w = 80, h = 20 } } },
+    { text = "rose", kind = "word", boxes = { { x = 20, y = 1000, w = 60, h = 20 } } },
+}
+check("a word is looked for wherever it stands, not once",
+    #forgetful:marksFor("mist"), 2)
+check("and nothing else comes with it", #forgetful:marksFor("rose"), 1)
+
+state.repaints = {}
+forgetful:repaintMarks(forgetful:marksFor("mist"))
+check("each underline repaints the lines it was on", #state.repaints, 2)
+check("in the mode that does not flash an e-ink screen", state.repaints[1].mode, "ui")
+check("a region as wide as the word, not as the page between two of them",
+    state.repaints[1].region.w, 80)
+
+-- A phrase over two lines is one mark, and its two rectangles are one region:
+-- that is the case `showMark` has always repainted, and it stays that way.
+state.repaints = {}
+forgetful:repaintMarks({
+    { text = "the mist", boxes = {
+        { x = 900, y = 400, w = 100, h = 20 },
+        { x = 100, y = 420, w = 60, h = 20 },
+    } },
+})
+check("one mark, one region, however many lines it runs over", #state.repaints, 1)
+check("covering both of them", state.repaints[1].region.h, 40)
 
 -- The promise the feature makes when it is off.
 Config.set("mark_looked_up", false)

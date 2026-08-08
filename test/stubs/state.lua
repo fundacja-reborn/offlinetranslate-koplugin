@@ -16,6 +16,10 @@ return {
     requests = {},
     --- Every message the plugin passed to `logger.warn`.
     warnings = {},
+    --- Every region the plugin asked UIManager to repaint, in order. What
+    -- matters about them is the count and the size: a plugin on an e-ink screen
+    -- has to say which lines changed, not repaint the page.
+    repaints = {},
     --- The "disk" behind LuaSettings: path -> last flushed contents.
     files = {},
     --- How many times anything was flushed, so write-behind can be checked.

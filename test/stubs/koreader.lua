@@ -178,7 +178,13 @@ function WidgetContainer:extend(subclass)
     return setmetatable(subclass, { __index = self })
 end
 register("ui/widget/container/widgetcontainer", WidgetContainer)
-register("ui/uimanager", { show = function() end, close = function() end })
+register("ui/uimanager", {
+    show = function() end,
+    close = function() end,
+    setDirty = function(_self, _widget, mode, region)
+        state.repaints[#state.repaints + 1] = { mode = mode, region = region }
+    end,
+})
 register("ui/widget/infomessage", { new = function(_self, o) return o end })
 register("ui/widget/confirmbox", { new = function(_self, o) return o end })
 

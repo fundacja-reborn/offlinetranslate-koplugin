@@ -203,6 +203,9 @@ function OfflineTranslate:installDictButton()
             if not mark then
                 return
             end
+            -- All of them, and before the refresh: the word the reader has
+            -- learned is underlined everywhere it stands on this page.
+            local gone = self:marksFor(mark.text)
             -- Written through, unlike forgetting from the list: that happens in
             -- runs and flushes when the list closes, while this is one word and
             -- the reader is going straight back to reading.
@@ -211,8 +214,8 @@ function OfflineTranslate:installDictButton()
             dict_popup:onClose()
             self:refreshMarks()
             -- The popup was sitting beside the word, not over it, so closing it
-            -- does not repaint the underline that has to disappear.
-            self:repaintMarkArea(mark.boxes)
+            -- does not repaint the underlines that have to disappear.
+            self:repaintMarks(gone)
         end,
     })
 end
@@ -388,13 +391,17 @@ function OfflineTranslate:showMark(mark)
         target_lang = entry.target_lang,
         button_text = _("Learned"),
         button_callback = function()
+            -- Read before the refresh replaces them, because they are what has
+            -- to be wiped off the screen - and the phrase may be underlined
+            -- more than once on this page.
+            local gone = self:marksFor(mark.text)
             -- Written through, unlike forgetting from the list: that happens in
             -- runs and flushes when the list closes, while this is one phrase
             -- and the reader is going straight back to reading.
             Cache.remove(entry.key)
             Cache.flush()
             self:refreshMarks()
-            self:repaintMarkArea(mark.boxes)
+            self:repaintMarks(gone)
         end,
     })
 end
@@ -412,24 +419,47 @@ function OfflineTranslate:lookUpMark(mark)
     self.ui:handleEvent(Event:new("LookupWord", mark.text, true, mark.boxes))
 end
 
---- Repaints just the lines a mark was on.
+--- Every mark on the page for one text.
 --
--- The bubble sits next to the phrase rather than over it, so closing it does
--- not repaint the underline that has to disappear. Region and "ui" mode, never
--- a full refresh: this is one line of a page on an e-ink screen.
-function OfflineTranslate:repaintMarkArea(boxes)
-    local x0, y0, x1, y1
-    for _, box in ipairs(boxes) do
-        x0 = math.min(x0 or box.x, box.x)
-        y0 = math.min(y0 or box.y, box.y)
-        x1 = math.max(x1 or box.x + box.w, box.x + box.w)
-        y1 = math.max(y1 or box.y + box.h, box.y + box.h)
+-- Rarely one. The same word stands on a page more than once often enough that
+-- the page is the ordinary case, not the odd one - which is the whole reason a
+-- lookup underlines all of them at once (`onWordLookedUp`) - and a phrase does
+-- it too. Whoever forgets one of them has to repaint all of them.
+function OfflineTranslate:marksFor(text)
+    local found = {}
+    for _, mark in ipairs(self.marks_widget and self.marks_widget.marks or {}) do
+        if mark.text == text then
+            found[#found + 1] = mark
+        end
     end
-    if not x0 then
-        return
+    return found
+end
+
+--- Repaints just the lines some marks were on.
+--
+-- Neither the bubble nor the dictionary popup sits over the phrase it is about,
+-- so closing one does not repaint the underline that has to disappear. Regions
+-- and "ui" mode, never a full refresh: this is a few lines of a page on an
+-- e-ink screen.
+--
+-- **One region per mark, not one around them all.** Two occurrences in opposite
+-- corners have a bounding box the size of the page, and repainting the page to
+-- take away eight dots is exactly what this avoids elsewhere. What overlaps,
+-- UIManager merges.
+function OfflineTranslate:repaintMarks(marks)
+    for _, mark in ipairs(marks) do
+        local x0, y0, x1, y1
+        for _, box in ipairs(mark.boxes) do
+            x0 = math.min(x0 or box.x, box.x)
+            y0 = math.min(y0 or box.y, box.y)
+            x1 = math.max(x1 or box.x + box.w, box.x + box.w)
+            y1 = math.max(y1 or box.y + box.h, box.y + box.h)
+        end
+        if x0 then
+            UIManager:setDirty(self.view.dialog, "ui",
+                Geom:new{ x = x0, y = y0, w = x1 - x0, h = y1 - y0 })
+        end
     end
-    UIManager:setDirty(self.view.dialog, "ui",
-        Geom:new{ x = x0, y = y0, w = x1 - x0, h = y1 - y0 })
 end
 
 --- Works out which remembered phrases are on the page now.
@@ -662,12 +692,23 @@ end
 -- nothing is counted too. The threshold sorts that out: a mistyped or
 -- mis-tapped word is not one anybody looks up twice.
 --
--- **Nothing is searched for here.** Recomputing the marks would mean searching
--- the document from inside KOReader's own dictionary lookup, and searching
--- clears the selection that lookup is about. The word that just crossed the
--- threshold needs no searching anyway: it is the one under the reader's finger,
--- and the gesture that asked for the definition has already worked out where it
--- is. See `markLookedUpWord`.
+-- **The whole page, not only the word under the finger.** A word that crosses
+-- the threshold is underlined everywhere it occurs on the page in front of the
+-- reader, which is the state the next page event reaches anyway: leaving one
+-- occurrence marked and its neighbours bare, until a page turn nobody made it
+-- for, reads as the plugin changing its mind about them.
+--
+-- That costs one refresh, and a refresh searches - which is what this used to be
+-- written to avoid, because `Marks.locate` ends in `clearSelection` and the
+-- selection it would take is the one the definition is about. It is affordable
+-- now for two reasons the first version did not have. The selection is put back
+-- (`restoreSelection`), from xpointers `ReaderHighlight` is still holding, the
+-- same way it is put back under a bubble. And the search is the cheap end of the
+-- one a page turn makes: this word is on this page, so it stops almost at once.
+-- The lookup around it is meanwhile reading dictionaries off the disk.
+--
+-- What a search cannot promise is that it finds this word - see
+-- `markLookedUpWord`, which runs after it and is the answer for when it does not.
 function OfflineTranslate:onWordLookedUp(word)
     if not Config.get("mark_looked_up") or type(word) ~= "string" then
         return
@@ -676,18 +717,26 @@ function OfflineTranslate:onWordLookedUp(word)
     -- Exactly on the crossing. Below it there is nothing to draw, above it the
     -- word is already underlined, and the count only ever rises by one.
     if count == Config.getLookupThreshold() then
+        self:refreshMarks()
         self:markLookedUpWord(word)
     end
 end
 
---- Underlines a word the moment it earns it, without asking the document.
+--- Underlines the word the reader just looked up, when the search did not.
 --
--- The alternative is a full refresh, which searches - and `Marks.locate` ends in
--- `clearSelection`, which would take the highlight the dictionary lookup is
--- about with it. Here that work is not needed: `ReaderHighlight` is still
--- holding the selection it made for this lookup, rectangles included, and those
--- rectangles are in screen coordinates already for the documents this feature
--- runs on (`ReaderView:pageToScreenTransform` hands a rolling document's back
+-- The refresh in `onWordLookedUp` is what ordinarily draws it, along with every
+-- other occurrence on the page. What that refresh cannot promise is this one:
+-- a hit comes back without rectangles when crengine answers with an occurrence
+-- off the visible page, and a word whose letters also sit inside a longer word
+-- here is dropped rather than guessed at when the document will not say which
+-- hit is which (`Marks.locate`). Everywhere else a missing underline reads as a
+-- word not looked up often enough; here it would read as nothing happening, in
+-- front of somebody who has just asked what this word means.
+--
+-- So this one asks the document nothing. `ReaderHighlight` is still holding the
+-- selection it made for this lookup, and the rectangles are in screen
+-- coordinates already for the documents this feature runs on
+-- (`ReaderView:pageToScreenTransform` hands a rolling document's back
 -- unchanged).
 --
 -- The mark is added to the page as it stands rather than recomputed, so the
@@ -704,11 +753,20 @@ function OfflineTranslate:markLookedUpWord(word)
     if not marks and not self.marks_widget then
         return
     end
+    local text = Marks.normalize(word)
+    -- The refresh found it - here, and wherever else it stands on this page.
+    -- Whatever it drew is better placed than a second set of dots from the
+    -- selection would be, and a phrase that covers this word outranks it
+    -- outright: it has a translation to show for itself (`Marks.buildIndex`).
+    for _, mark in ipairs(marks or {}) do
+        if mark.text == text then
+            return
+        end
+    end
     local selected = self.ui.highlight and self.ui.highlight.selected_text
     if not selected or not selected.text then
         return
     end
-    local text = Marks.normalize(word)
     -- The selection is what the reader dragged over; the word is what the
     -- dictionary was asked. They differ when KOReader tidied one into the other,
     -- and rectangles from a different word would underline the wrong thing.
