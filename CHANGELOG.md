@@ -13,6 +13,35 @@ release has moved or rewritten them.
 [releases]: https://github.com/fundacja-reborn/offlinetranslate-koplugin/releases
 [semver]: https://semver.org/
 
+## [0.6.0] - 2026-08-08
+
+Marks are what the plugin is for, so they no longer wait to be asked for.
+
+### Changed
+
+- **Underlining is on out of the box**, for remembered phrases and for words you
+  look up alike. Both switches were off until 0.5.x. The argument that kept them
+  off - that changing what a page looks like is a regression for a reader who
+  never asked for it - was aimed at the wrong reader: the one who never wanted a
+  changed page is the one who never installed a translation plugin.
+- **A word is underlined from the first lookup**, not the second. A word you had
+  to look up is a word you did not know, which is the whole of what a mark
+  claims. **Underline after** still raises it to two, three or five if you would
+  rather mark only the words that keep defeating you.
+- Dictionary lookups are therefore counted from the moment the plugin is
+  installed. That record stays on the device, like everything else here, and
+  KOReader has been keeping a lookup history of its own all along - it is the
+  same one **Import from KOReader's lookup history** reads.
+
+Translating right away is **not** affected and stays off: skipping the selection
+menu changes what a gesture does, which is a different thing from what a page
+looks like.
+
+**Upgrading from 0.5.x changes your pages.** If you left either switch alone,
+underlines will appear once you restart. Both are still in **Tools → Offline
+translate**, one tap each, and nothing that has been counted or remembered is
+touched either way.
+
 ## [0.5.0] - 2026-08-08
 
 The gesture decides what gets translated, and marks survive the punctuation
@@ -209,6 +238,7 @@ First release.
   sentence boundaries. The reasoning for this and every other choice is in
   [DECISIONS.md](DECISIONS.md).
 
+[0.6.0]: https://github.com/fundacja-reborn/offlinetranslate-koplugin/releases/tag/v0.6.0
 [0.5.0]: https://github.com/fundacja-reborn/offlinetranslate-koplugin/releases/tag/v0.5.0
 [0.4.1]: https://github.com/fundacja-reborn/offlinetranslate-koplugin/releases/tag/v0.4.1
 [0.4.0]: https://github.com/fundacja-reborn/offlinetranslate-koplugin/releases/tag/v0.4.0

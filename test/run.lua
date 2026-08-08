@@ -177,6 +177,21 @@ reset({})
 check("libre list unreachable",
     select(2, provider("libretranslate"):listLanguages()), "unreachable")
 
+-- Built-in defaults -----------------------------------------------------------
+
+-- Has to run before the first Config.set in this file: Config opens the
+-- settings store once and keeps it, so every later case is reading a store
+-- something has already written to. These are what a fresh install gets, and
+-- what a reader who never opens the menu lives with, so they are worth pinning
+-- down rather than leaving to a smoke test nobody repeats.
+check("default marks phrases", Config.get("mark_remembered"), true)
+check("default marks looked-up words", Config.get("mark_looked_up"), true)
+check("default underlines on the first lookup", Config.get("lookup_threshold"), 1)
+check("default remembers translations", Config.get("cache_enabled"), true)
+-- The one that stays off: with it on, a finished selection stops opening the
+-- menu KOReader opens, which is a different thing from marking a page.
+check("default leaves the selection menu alone", Config.get("auto_translate"), false)
+
 -- Facade ---------------------------------------------------------------------
 
 Config.set("provider", "libretranslate")

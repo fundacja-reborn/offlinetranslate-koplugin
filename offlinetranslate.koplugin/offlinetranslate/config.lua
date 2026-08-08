@@ -50,17 +50,23 @@ local DEFAULTS = {
     -- selection stops opening the menu KOReader opens, and someone who never
     -- asked for that would read it as the reader breaking.
     auto_translate = false,
-    -- Off, and for the same reason: this one changes what a page looks like,
-    -- which is the definition of a regression for a reader who never asked for
-    -- it. Nobody who leaves it alone can tell the feature exists.
-    mark_remembered = false,
-    -- Off, and with one more reason on top of the other two: while it is off
-    -- the plugin does not so much as count what the reader looks up in a
-    -- dictionary. Collecting that against the day they might want it would be
-    -- the wrong instinct in a plugin whose first priority is privacy.
-    mark_looked_up = false,
-    -- Lookups of the same word before it is underlined. Two, because one is
-    -- curiosity and two is a word that has already defeated the reader once.
+    -- On. Unlike the setting above, this one is the plugin: reading a page and
+    -- seeing what you have already had to look up is the whole feature, and
+    -- somebody who installed a translation plugin has asked for it. It was off
+    -- through 0.5.x on a no-regression argument aimed at the wrong reader - the
+    -- one who never wanted a changed page is the one who never installed this.
+    mark_remembered = true,
+    -- On, for the same reason. The privacy objection that used to keep it off
+    -- does not survive being looked at: KOReader keeps a dictionary lookup
+    -- history of its own, by default, and that is the very record `Import from
+    -- KOReader's lookup history` reads. Counting lookups here records nothing
+    -- about the reader that the reader is not already keeping, and like
+    -- everything else in this plugin it never leaves the device.
+    mark_looked_up = true,
+    -- Lookups of the same word before it is underlined. One: a word you had to
+    -- look up is a word you did not know, which is the whole of what a mark
+    -- claims. Two was a guess at when a word becomes worth marking, and the
+    -- tools this feature is modelled on mark from the first encounter.
     --
     -- A setting, unlike the cache limit next door, and the difference is
     -- whether anybody can picture it: nobody has an intuition for 5000 entries,
@@ -68,7 +74,7 @@ local DEFAULTS = {
     -- that decides how crowded a page gets, which is what everything else about
     -- this feature costs - so it belongs to the reader rather than to a guess
     -- made here.
-    lookup_threshold = 2,
+    lookup_threshold = 1,
     -- Seconds. Loopback answers at once when the server is up, so a short
     -- connect timeout keeps "nothing is listening" quick to report, while the
     -- total budget still covers a model load on the first request.
