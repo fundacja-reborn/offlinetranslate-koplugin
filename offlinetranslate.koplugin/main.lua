@@ -249,7 +249,10 @@ function OfflineTranslate:installMarks()
             "underlining remembered phrases is disabled")
         return
     end
-    self.marks_widget = MarksWidget:new{}
+    -- The view goes in so that the marks can give way to the reader's own
+    -- highlights when they are painted; `registerViewModule` hands the widget
+    -- nothing to find it by.
+    self.marks_widget = MarksWidget:new{ view = view }
     view:registerViewModule("offlinetranslate_marks", self.marks_widget)
     self:installMarkTap()
 end
@@ -868,6 +871,9 @@ function OfflineTranslate:translateSelection(text, highlight, auto, retried)
             translated = remembered,
             highlight = highlight,
             auto = auto,
+            -- Which is what puts "Learned" under it: the reader is being shown
+            -- something they have already been shown once.
+            remembered = true,
             source_lang = source_lang,
             target_lang = target_lang,
         })
@@ -1171,17 +1177,45 @@ end
 -- the selection, in a modal when there is not.
 --
 -- Both ways out of the bubble matter. Closing it clears the selection, the same
--- rule the built-in translation follows; leaving through the button must not,
--- because the menu that opens next is a menu about that selection.
+-- rule the built-in translation follows; the button has to hand it back itself,
+-- because `BubbleWidget:onButtonTap` deliberately does not run
+-- `close_callback` - the way back to the selection menu is about that very
+-- selection and must not clear it.
 --
--- @tparam table opts text, translated, highlight, auto, source_lang, target_lang
+-- **What the one button says depends on how the reader got here.** In auto mode
+-- the selection menu never opened and is still owed to them, and it is the way
+-- to everything else selecting those words might have meant. Otherwise, a
+-- translation that came back out of the cache is one they have looked up before,
+-- and the answer to "again?" is the same everywhere else in this plugin:
+-- "Learned". A translation made just now gets no button - being asked whether
+-- you have learned a phrase in the same breath as being told what it means is
+-- not a question anybody needs.
+--
+-- @tparam table opts text, translated, highlight, auto, remembered, source_lang,
+-- target_lang
 function OfflineTranslate:showTranslation(opts)
     local highlight = opts.highlight
-    local menu_callback = opts.auto and function()
-        self:showSelectionMenu()
-    end or nil
     -- The selection this bubble is about, and the one it is allowed to clear.
     local selection = highlight and highlight.selected_text
+
+    local button_text, button_callback
+    if opts.auto then
+        button_text = _("Selection menu")
+        button_callback = function()
+            self:showSelectionMenu()
+        end
+    elseif opts.remembered then
+        button_text = _("Learned")
+        button_callback = function()
+            Translator.forget(opts.text, opts.source_lang, opts.target_lang)
+            self:refreshMarks()
+            -- Nothing else will: this exit skips `close_callback`, and a
+            -- selection nobody hands back stops every later tap from turning
+            -- the page. See `releaseSelection`. The repaint it ends in is also
+            -- what takes the underline off the page.
+            self:releaseSelection(highlight, selection)
+        end
+    end
 
     self:showResult({
         text = opts.text,
@@ -1195,8 +1229,8 @@ function OfflineTranslate:showTranslation(opts)
             -- just selected.
             self:releaseSelection(highlight, selection)
         end,
-        button_text = menu_callback and _("Selection menu") or nil,
-        button_callback = menu_callback,
+        button_text = button_text,
+        button_callback = button_callback,
     })
 end
 

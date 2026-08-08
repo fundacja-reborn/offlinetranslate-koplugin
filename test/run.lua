@@ -651,12 +651,13 @@ local function readerHolding(selected)
     return selector, highlight, function() return cleared end
 end
 
-local function bubbleAsShown(selector, highlight, auto)
+local function bubbleAsShown(selector, highlight, auto, remembered)
     selector:showTranslation({
         text = "father said",
         translated = "Ojciec powiedzia\197\130",
         highlight = highlight,
         auto = auto,
+        remembered = remembered,
         source_lang = "en",
         target_lang = "pl",
     })
@@ -675,6 +676,31 @@ selector, holding, clears = readerHolding()
 bubbleAsShown(selector, holding, true):onButtonTap()
 check("the way back to the menu keeps the selection", clears(), 0)
 check("and opens the menu", menu_opened, 1)
+
+-- A phrase that came back out of the cache is one the reader has looked up
+-- before, and the answer to "again?" is the same one the underline offers:
+-- "Learned". It matters most where the underline cannot be tapped at all,
+-- because the reader highlighted those words themselves.
+selector, holding = readerHolding()
+check("a translation made just now carries no button",
+    bubbleAsShown(selector, holding).button_text, nil)
+
+Translator.remember("father said", "en", "pl", "Ojciec powiedzia\197\130")
+selector, holding, clears = readerHolding()
+local seen_before = bubbleAsShown(selector, holding, false, true)
+check("one seen before offers Learned", seen_before.button_text, "Learned")
+seen_before:onButtonTap()
+check("...which forgets it", Translator.cached("father said", "en", "pl"), nil)
+-- This exit does not run close_callback, so nothing else would.
+check("...and still hands the selection back", clears(), 1)
+
+-- In auto mode the button slot is owed to the menu that never opened: without it
+-- the reader cannot reach highlighting, copying or a note at all.
+Translator.remember("father said", "en", "pl", "Ojciec powiedzia\197\130")
+selector, holding = readerHolding()
+check("the way back to the menu outranks Learned",
+    bubbleAsShown(selector, holding, true, true).button_text, "Selection menu")
+Translator.forget("father said", "en", "pl")
 
 -- A bubble is not modal, so a long press can start a new selection while one is
 -- still open. Closing the older bubble then clears a selection it is not about.
@@ -1151,6 +1177,59 @@ local wrapped = {
 }
 check("a phrase running over two lines is one hit, not two",
     #Marks.at(wrapped, { x = 30, y = 230 }), 1)
+
+-- Where the reader's own highlight is, the mark is not drawn: the tap there
+-- belongs to the highlight already, and dots that cannot be tapped promise
+-- something no finger can reach.
+local first_line = wrapped[1].boxes[1]
+check("no highlights on the page, nothing gives way",
+    Marks.covered(first_line, nil), false)
+check("nor when the reader has made none here",
+    Marks.covered(first_line, {}), false)
+check("a highlight over the words hides them",
+    Marks.covered(first_line, { { rect = { x = 90, y = 198, w = 200, h = 24 } } }), true)
+check("one word of it is enough, the tap goes the same way",
+    Marks.covered(first_line, { { rect = { x = 170, y = 200, w = 40, h = 20 } } }), true)
+check("a highlight elsewhere on the page changes nothing",
+    Marks.covered(first_line, { { rect = { x = 100, y = 400, w = 200, h = 20 } } }), false)
+-- Line boxes meet along an edge without either sitting on the other.
+check("a highlight on the line above does not reach down a line",
+    Marks.covered(first_line, { { rect = { x = 100, y = 180, w = 200, h = 20 } } }), false)
+check("a box with no rectangle in it is not a highlight",
+    Marks.covered(first_line, { { index = 3 } }), false)
+
+-- And what that comes to on the page. The widget is the only part that asks
+-- where the highlights are, because a highlight is made and unmade without the
+-- page ever changing.
+local MarksWidget = require("offlinetranslate/markswidget")
+local function dottedLines(marks, highlights)
+    local rows, lines = {}, {}
+    local widget = MarksWidget:new{
+        marks = marks,
+        view = { highlight = { visible_boxes = highlights } },
+    }
+    widget:paintTo({ paintRect = function(_self, _x, y) rows[y] = true end })
+    for y in pairs(rows) do
+        lines[#lines + 1] = y
+    end
+    table.sort(lines)
+    return lines
+end
+
+-- Dots sit inside the line box, at its foot: 200 + 20 - 2 and 220 + 20 - 2.
+check("both lines of a phrase are underlined", #dottedLines(wrapped, nil), 2)
+local half_highlighted = dottedLines(wrapped,
+    { { rect = { x = 0, y = 198, w = 400, h = 20 } } })
+check("a highlight over one line leaves the other one marked",
+    #half_highlighted, 1)
+check("...and it is the line the reader can still tap", half_highlighted[1], 238)
+check("a highlight over the whole phrase leaves nothing to draw",
+    #dottedLines(wrapped, {
+        { rect = { x = 0, y = 198, w = 400, h = 20 } },
+        { rect = { x = 0, y = 218, w = 400, h = 20 } },
+    }), 0)
+check("a page with no marks on it paints nothing",
+    #dottedLines(nil, nil), 0)
 
 -- The generation counter the index is rebuilt on -------------------------------
 

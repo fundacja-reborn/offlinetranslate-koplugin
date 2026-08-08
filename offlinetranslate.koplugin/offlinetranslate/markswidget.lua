@@ -15,10 +15,15 @@ Nothing is computed here. The marks arrive already located, because working out
 which phrases are on the page belongs to the page changing, not to the screen
 being repainted - and a page gets repainted every time a dialog closes over it.
 
+The one question that is asked at paint time is where the reader's own
+highlights are, and it has to be: a highlight is made and unmade without the
+page ever changing.
+
 @module offlinetranslate.markswidget
 --]]--
 
 local Blitbuffer = require("ffi/blitbuffer")
+local Marks = require("offlinetranslate/marks")
 local Size = require("ui/size")
 local Widget = require("ui/widget/widget")
 
@@ -45,6 +50,10 @@ local COLOR = Blitbuffer.COLOR_DARK_GRAY
 local MarksWidget = Widget:extend{
     --- List of {boxes = {...}} in screen coordinates, from `Marks.locate`.
     marks = nil,
+    --- The `ReaderView` this is registered with, for the highlights the reader
+    -- made themselves. Held rather than copied out: they change under a page
+    -- that does not.
+    view = nil,
 }
 
 --- Draws one dotted rule along the bottom of a rectangle.
@@ -64,13 +73,23 @@ end
 --- The screen coordinates the marks carry are already absolute - the same ones
 -- KOReader's own highlight drawing uses, which is why it ignores the offsets it
 -- is handed too (`ReaderView:drawHighlightRect`).
+--
+-- What the reader has highlighted themselves is not marked again underneath.
+-- `visible_boxes` is filled by `ReaderView:drawSavedHighlight`, which runs
+-- earlier in this same paint pass than the view modules do (`ReaderView:paintTo`
+-- draws the highlights, then us), so what it holds is this page as it is about
+-- to look. See `Marks.covered` for why the dots give way.
 function MarksWidget:paintTo(bb, _x, _y)
     if not self.marks then
         return
     end
+    local highlights = self.view and self.view.highlight
+        and self.view.highlight.visible_boxes
     for _, mark in ipairs(self.marks) do
         for _, box in ipairs(mark.boxes) do
-            paintDots(bb, box)
+            if not Marks.covered(box, highlights) then
+                paintDots(bb, box)
+            end
         end
     end
 end
