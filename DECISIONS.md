@@ -92,6 +92,18 @@ it. A modal covers exactly that. But a bubble that does not fit is worse than a
 modal, and a modal that hides the original leaves you with nothing to compare
 against.
 
+**One button, and which one depends on the door the reader came through.** In
+auto mode (7) the selection menu never opened and is owed to them: without that
+way back, selecting a phrase would no longer reach highlighting, copying or a
+note at all, so it wins the slot outright. Otherwise, a translation that came
+back out of the cache is one they have looked up before, and it carries
+"Learned" (20) - the same offer the underline makes, for a reader who arrived at
+the same phrase through the selection menu instead. That is the only way to it
+for a phrase they have highlighted, where the underline cannot be tapped. A
+translation made just now carries no button: being asked whether you have
+learned a phrase in the same breath as being told what it means is not a
+question anybody needs.
+
 ## 7. Translating straight from a selection is opt-in, and wraps a core method
 
 **Decision.** Off by default. When on, finishing a multi-word selection
@@ -356,6 +368,23 @@ progress wins, and so does a highlight the reader made themselves: somebody's
 own annotation outranks a mark derived from a translation. Anything that is not
 a mark turns the page exactly as before.
 
+**And drawing follows the tap.** A mark under one of the reader's own highlights
+is not painted. The tap there has already been given away, so the dots would
+promise something no finger can reach, and a phrase carrying a highlight and an
+underline at once reads as a fault rather than as information. Line by line
+rather than phrase by phrase, so the dots stop exactly where the tap does: a
+highlight over one line of a phrase leaves the other line marked, and still
+tappable. The question is asked while painting, because a highlight is made and
+unmade without the page ever changing.
+
+**Highlighting forgets nothing.** A highlight says "this passage matters", not "I
+know this phrase", and readers highlight sentences precisely because those were
+the hard ones. Deleting the entry on a highlight would also be irreversible and
+global: the cache is shared by every book, the mark would go out in all of them,
+and the phrase would leave the list and the export where a hard sentence
+somebody marked is the best row there is. Take the highlight away and the mark
+comes back.
+
 **Searching leaves something behind.** crengine natively highlights what
 `findText` finds, the way KOReader's own search does, so without cleaning up
 after it the last phrase looked for stays sitting on the page looking selected.
@@ -460,6 +489,10 @@ asks of every decision: does it survive the next KOReader release.
 closed bubble, a dismissed wait, a dismissed search for a server, a selection
 refused for being too long. What decides is identity - is this still the
 selection this bubble is about - and never a field of KOReader's own.
+
+The bubble's button is the one exit that does not clear on its own, because the
+way back to the selection menu is about that very selection (6). Everything else
+put behind that button has to hand it back itself, and "Learned" does.
 
 **Why identity.** The bubble used to decide by reading
 `highlight.highlight_dialog`, copied from core's own translation path, where it

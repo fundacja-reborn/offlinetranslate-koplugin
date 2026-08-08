@@ -354,4 +354,39 @@ function Marks.at(marks, pos)
     return hit
 end
 
+--- Whether one of the reader's own highlights is sitting on this rectangle.
+--
+-- A tap there already belongs to the highlight, not to the mark under it: a
+-- reader's own annotation outranks a mark derived from a translation, which is
+-- what `OfflineTranslate:onTapMark` hands the tap back for. Drawing follows the
+-- same rule, because a dotted underline where the tap has been given away
+-- promises something no finger can reach. Line by line rather than phrase by
+-- phrase, so the dots stop exactly where the tap does and no sooner: a highlight
+-- over one line of a phrase leaves the other line marked, and still tappable.
+--
+-- **Both rectangles are in screen coordinates**, which holds because marks exist
+-- only on rolling documents (`OfflineTranslate:visiblePageText` asks no other
+-- kind) and there `ReaderView` fills `visible_boxes` from
+-- `getScreenBoxesFromPositions`. A paged document keeps page coordinates in
+-- there instead, so whoever brings marks to those has to transform first.
+--
+-- Strict inequalities: the boxes of two neighbouring lines meet along an edge
+-- without either sitting on the other, and a highlight one line up must not
+-- extinguish the line below it.
+--
+-- @tparam table box one line of a mark, from `Marks.locate`
+-- @tparam[opt] table highlights `ReaderView.highlight.visible_boxes`
+-- @treturn bool
+function Marks.covered(box, highlights)
+    for _, highlight in ipairs(highlights or {}) do
+        local rect = highlight.rect
+        if rect
+            and box.x < rect.x + rect.w and rect.x < box.x + box.w
+            and box.y < rect.y + rect.h and rect.y < box.y + box.h then
+            return true
+        end
+    end
+    return false
+end
+
 return Marks

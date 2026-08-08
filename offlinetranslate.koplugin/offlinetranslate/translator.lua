@@ -183,4 +183,20 @@ function Translator.remember(text, source_lang, target_lang, translated)
     Cache.put(cacheKey(text, source_lang, target_lang), translated)
 end
 
+--- Forgets one translation, by the text rather than by a row.
+--
+-- What `Cache.remove` is asked from the list of remembered phrases and from a
+-- tapped mark, both of which are holding the key already. A bubble is not: it
+-- knows the phrase it is about, so it has to build the key the same way the
+-- lookup that filled it did - which is why this lives here, with the one
+-- function that knows the shape of a key.
+--
+-- Written through, unlike forgetting from the list: that happens in runs and
+-- flushes when the list closes, while this is one phrase and the reader is going
+-- straight back to reading.
+function Translator.forget(text, source_lang, target_lang)
+    Cache.remove(cacheKey(text, source_lang, target_lang))
+    Cache.flush()
+end
+
 return Translator
