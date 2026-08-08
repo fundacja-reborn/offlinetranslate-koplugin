@@ -9,7 +9,7 @@ No cloud service, no account, no text leaving the device.
 <img src="docs/screenshots/bubble.png" alt="A Polish paragraph on an e-ink
 screen with its English translation in a bubble above the selection" width="380">
 
-> **Status: released.** [v0.4.1](https://github.com/fundacja-reborn/offlinetranslate-koplugin/releases/latest)
+> **Status: released.** [v0.5.0](https://github.com/fundacja-reborn/offlinetranslate-koplugin/releases/latest)
 > is out, and the plugin is in daily use. The leading zero is deliberate:
 > nothing here is expected to move, but the plugin sits on somebody else's API
 > on both sides and has to keep working across KOReader releases, so the version
@@ -18,7 +18,8 @@ screen with its English translation in a bubble above the selection" width="380"
 **[What it does](#what-it-does-and-what-it-deliberately-does-not) ·
 [Requirements](#requirements) · [Install](#install) ·
 [Configuration](#configuration) ·
-[Why it works this way](#why-it-works-the-way-it-does)**
+[Why it works this way](#why-it-works-the-way-it-does) ·
+[Changelog](CHANGELOG.md)**
 
 ## What it does, and what it deliberately does not
 
